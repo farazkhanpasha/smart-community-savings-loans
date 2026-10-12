@@ -1,0 +1,30 @@
+# Uploads — user-generated, never commit
+uploads/contributions/*
+uploads/expenses/*
+uploads/gallery/*
+uploads/loans/*
+uploads/repayments/*
+uploads/*.log
+
+# But keep the folder structure
+!uploads/contributions/.gitkeep
+!uploads/expenses/.gitkeep
+!uploads/gallery/.gitkeep
+!uploads/loans/.gitkeep
+!uploads/repayments/.gitkeep
+
+# Logs
+*.log
+
+# Dev-only files (delete before submission)
+database/seed.php
+database/demo_data.php
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,162 @@
+<?php
+require_once __DIR__ . '/../../includes/auth.php';
+require_once __DIR__ . '/../../includes/loans_repo.php';
+
+$user = require_role('super_admin');
+
+$statusFilter = $_GET['status'] ?? null;
+$focusId      = (int)($_GET['focus'] ?? 0);
+$search       = trim($_GET['q'] ?? '');
+
+$statusGroups = [
+    'review'    => ['under_review'],
+    'active'    => ['approved','disbursed','repaying'],
+    'completed' => ['completed'],
+    'rejected'  => ['rejected'],
+    'defaulted' => ['defaulted'],
+];
+
+$filters = [];
+if ($statusFilter && isset($statusGroups[$statusFilter])) {
+    $filters['status'] = $statusGroups[$statusFilter];
+} elseif ($statusFilter && in_array($statusFilter, ['pending','guarantor_pending'], true)) {
+    $filters['status'] = $statusFilter;
+}
+
+$loans = loans_all($filters);
+
+// Search filter
+if ($search !== '') {
+    $needle = mb_strtolower($search);
+    $loans = array_values(array_filter($loans, function ($l) use ($needle) {
+        return str_contains(mb_strtolower($l['member_name']), $needle)
+            || str_contains((string)$l['id'], $search);
+    }));
+}
+
+// Counts
+$all         = loans_all();
+$countReview = count(array_filter($all, fn($l) => $l['status'] === 'under_review'));
+$countActive = count(array_filter($all, fn($l) => in_array($l['status'], ['approved','disbursed','repaying'], true)));
+$countDone   = count(array_filter($all, fn($l) => $l['status'] === 'completed'));
+$countRej    = count(array_filter($all, fn($l) => $l['status'] === 'rejected'));
+
+$pageTitle = 'Manage Loans';
+require __DIR__ . '/../../includes/header.php';
+?>
+<h1>Loan Management</h1>
+<p style="color:var(--text-dim);">Review applications, set interest, approve, and track repayment.</p>
+
+<div class="grid" style="margin:20px 0;">
+  <div class="stat"><div class="label">Under Review</div>   <div class="value" style="color:var(--warning);"><?= $countReview ?></div></div>
+  <div class="stat"><div class="label">Active</div>         <div class="value" style="color:var(--primary);"><?= $countActive ?></div></div>
+  <div class="stat"><div class="label">Completed</div>      <div class="value" style="color:var(--success);"><?= $countDone ?></div></div>
+  <div class="stat"><div class="label">Rejected</div>       <div class="value" style="color:var(--danger);"><?= $countRej ?></div></div>
+</div>
+
+<div class="card">
+  <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+    <input class="form-control" type="text" name="q"
+           value="<?= e($search) ?>"
+           placeholder="Search by member name or loan #..."
+           style="flex:1; min-width:220px;">
+    <?php if ($statusFilter): ?>
+      <input type="hidden" name="status" value="<?= e($statusFilter) ?>">
+    <?php endif; ?>
+    <button class="btn btn-primary" type="submit">Search</button>
+    <?php if ($search !== ''): ?>
+      <a class="btn btn-ghost" href="?<?= $statusFilter ? 'status='.$statusFilter : '' ?>">Clear</a>
+    <?php endif; ?>
+  </form>
+
+  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
+    <strong>Filter:</strong>
+    <a class="btn btn-ghost" href="manage.php<?= $search !== '' ? '?q='.urlencode($search) : '' ?>">All</a>
+    <a class="btn btn-ghost" href="?status=guarantor_pending<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Awaiting Guarantors</a>
+    <a class="btn btn-ghost" href="?status=review<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Under Review</a>
+    <a class="btn btn-ghost" href="?status=active<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Active</a>
+    <a class="btn btn-ghost" href="?status=completed<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Completed</a>
+    <a class="btn btn-ghost" href="?status=rejected<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Rejected</a>
+  </div>
+
+  <?php if ($search !== ''): ?>
+    <div class="alert alert-info">
+      Showing <b><?= count($loans) ?></b> result<?= count($loans) == 1 ? '' : 's' ?>
+      for "<b><?= e($search) ?></b>"
+    </div>
+  <?php endif; ?>
+
+  <?php if (empty($loans)): ?>
+    <p style="color:var(--text-dim);">No loans match the filter.</p>
+  <?php else: ?>
+    <div style="overflow-x:auto;">
+      <table style="width:100%; border-collapse:collapse; font-size:14px;">
+        <thead>
+          <tr style="text-align:left; border-bottom:1px solid var(--border);">
+            <th style="padding:8px;">#</th>
+            <th style="padding:8px;">Member</th>
+            <th style="padding:8px;">Amount</th>
+            <th style="padding:8px;">Interest</th>
+            <th style="padding:8px;">Total Payable</th>
+            <th style="padding:8px;">Repaid</th>
+            <th style="padding:8px;">Remaining</th>
+            <th style="padding:8px;">Status</th>
+            <th style="padding:8px;">Applied</th>
+            <th style="padding:8px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($loans as $l):
+          $lwb = loan_with_balance((int)$l['id']);
+          $color = match(true) {
+            in_array($l['status'], ['rejected','defaulted'], true) => 'var(--danger)',
+            $l['status'] === 'completed'                            => 'var(--success)',
+            in_array($l['status'], ['approved','disbursed','repaying'], true) => 'var(--primary)',
+            $l['status'] === 'under_review'                         => 'var(--warning)',
+            default                                                 => 'var(--text-dim)',
+          };
+        ?>
+          <tr style="border-bottom:1px solid var(--border);
+                     <?= $focusId === (int)$l['id'] ? 'background:rgba(56,189,248,.08);' : '' ?>">
+            <td style="padding:8px; color:var(--text-dim);"><?= (int)$l['id'] ?></td>
+            <td style="padding:8px;"><?= e($l['member_name']) ?></td>
+            <td style="padding:8px; font-weight:600;"><?= money($l['amount']) ?></td>
+            <td style="padding:8px;"><?= (float)$l['interest_percent'] ?>%</td>
+            <td style="padding:8px;"><?= money($l['total_payable']) ?></td>
+            <td style="padding:8px; color:var(--success);"><?= money($lwb['repaid']) ?></td>
+            <td style="padding:8px; color:var(--warning);">
+              <?= $lwb['remaining'] > 0 ? money($lwb['remaining']) : '—' ?>
+            </td>
+            <td style="padding:8px; color:<?= $color ?>; font-weight:600;">
+              <?= e(str_replace('_', ' ', $l['status'])) ?>
+            </td>
+            <td style="padding:8px; color:var(--text-dim); font-size:12px;">
+              <?= e(date('d M Y', strtotime($l['created_at']))) ?>
+            </td>
+            <td style="padding:8px; white-space:nowrap;">
+              <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
+                 href="view.php?id=<?= (int)$l['id'] ?>">View</a>
+              <?php if ($l['status'] === 'under_review'): ?>
+                <a class="btn btn-primary" style="padding:4px 10px; font-size:12px;"
+                   href="evaluate.php?id=<?= (int)$l['id'] ?>">Evaluate</a>
+              <?php endif; ?>
+              <?php if ($l['status'] === 'approved'): ?>
+                <form method="post" action="evaluate.php" style="display:inline;">
+                  <input type="hidden" name="id" value="<?= (int)$l['id'] ?>">
+                  <input type="hidden" name="decision" value="disburse">
+                  <button class="btn btn-primary" style="padding:4px 10px; font-size:12px;"
+                          onclick="return confirm('Mark this loan as disbursed?');">
+                    Disburse
+                  </button>
+                </form>
+              <?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</div>
+
+<?php require __DIR__ . '/../../includes/footer.php'; ?>

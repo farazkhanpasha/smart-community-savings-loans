@@ -1,0 +1,43 @@
+<?php
+/**
+ * PDO database connection (singleton).
+ * Usage: $pdo = db();
+ */
+
+require_once __DIR__ . '/constants.php';
+
+function db(): PDO
+{
+    static $pdo = null;
+
+    if ($pdo !== null) {
+        return $pdo;
+    }
+
+    $host   = '127.0.0.1';
+    $port   = '3306';
+    $dbname = 'smart_community';
+    $user   = 'root';
+    $pass   = '';           // XAMPP default: empty root password
+    $charset = 'utf8mb4';
+
+    $dsn = "mysql:host=$host;port=$port;dbname=$dbname;charset=$charset";
+
+    $options = [
+        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,
+        PDO::ATTR_PERSISTENT         => false,
+    ];
+
+    try {
+        $pdo = new PDO($dsn, $user, $pass, $options);
+    } catch (PDOException $e) {
+        if (DEBUG_MODE) {
+            die('Database connection failed: ' . $e->getMessage());
+        }
+        die('Database connection failed. Please try again later.');
+    }
+
+    return $pdo;
+}
