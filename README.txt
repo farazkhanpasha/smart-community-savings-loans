@@ -1,62 +1,45 @@
-========================================
-Smart Community Savings & Micro-Loan System
-Setup Instructions
-========================================
+# Smart Community Savings & Micro-Loan Management System
 
-REQUIREMENTS
-------------
-- XAMPP (with PHP 8.1+ and MySQL/MariaDB)
-- A web browser
+**Final Year Project — 2026**
 
-SETUP STEPS
------------
-1. Install XAMPP. Start Apache and MySQL.
+A web-based platform for community fund management and micro-lending.
 
-2. Copy the "smart-community" folder into:
-   C:\xampp\htdocs\
-   
-   So the path becomes:
-   C:\xampp\htdocs\smart-community\
+## Features
 
-3. Open http://localhost/phpmyadmin
+- User registration with email OTP verification
+- Role-based access (Super Admin, Category Admin, Member)
+- Project-based fund contributions with proof upload
+- Central fund allocation to projects
+- Expense tracking with verified receipts
+- Micro-loan system with guarantor workflow
+- Loan credibility scoring for borrowers and guarantors
+- Community voting (polls)
+- Announcements and media gallery
+- Audit log for every critical action
+- Notification system
+- Live dashboards and financial reports
 
-4. Create a new database called: smart_community
-   - Collation: utf8mb4_unicode_ci
+## Tech Stack
 
-5. With smart_community selected, click the "Import" tab.
+- **Backend:** PHP 8.1
+- **Database:** MySQL / MariaDB 10.4
+- **Frontend:** HTML5, CSS3, Vanilla JavaScript
+- **Charts:** Chart.js
+- **Server:** Apache (XAMPP)
 
-6. Import the file: smart_community_database.sql
-   (included in this zip, at the top level)
+## Setup
 
-7. Open in browser:
-   http://localhost/smart-community/public/login.php
+1. Install XAMPP and start Apache + MySQL
+2. Import `database/schema.sql` into a new `smart_community` database
+3. Copy the project folder into `C:\xampp\htdocs\smart-community\`
+4. Open `http://localhost/smart-community/public/login.php`
+5. Log in with the Super Admin account (see seed script)
 
-LOGIN CREDENTIALS
------------------
-Super Admin:
-  Email:    admin@community.local
-  Password: Admin@123
+## Authors
 
-Demo users (all password = Demo@123):
-  Emails look like: firstname.lastname.123@demo.local
-  (see the Users page after logging in)
+- Umair Makhan
+- M. Faraz Khan
 
-TROUBLESHOOTING
----------------
-- If Apache or MySQL won't start, check port 80/3306 aren't in use.
-- If pages 404, confirm the folder name is exactly "smart-community".
-- If "Database connection failed", verify the DB name is "smart_community".
-- Windows may hide .htaccess files; use "show hidden files" to see them.
+## License
 
-FOLDERS WITH EMPTY DIRS
------------------------
-uploads/
-  contributions/
-  expenses/
-  gallery/
-  loans/
-  repayments/
-These may be empty. They will be created on first upload — but if the
-host is restrictive, create them manually with read/write access.
-
-========================================
+Academic FYP — not for commercial use.
