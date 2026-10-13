@@ -70,6 +70,14 @@ require __DIR__ . '/../includes/header.php';
       <div class="label">My Active Loans</div>
       <div class="value"><?= count($myActiveLoans) ?></div>
     </div>
+      <a class="card" href="<?= e(BASE_URL) ?>public/complaints/new.php" style="text-decoration:none; color:inherit;">
+    <h3 style="margin-top:0;">💬 Submit a Complaint</h3>
+    <p style="color:var(--text-dim); margin:0;">Ask a question or report an issue to the admin.</p>
+  </a>
+  <a class="card" href="<?= e(BASE_URL) ?>public/complaints/my.php" style="text-decoration:none; color:inherit;">
+    <h3 style="margin-top:0;">📨 My Complaints</h3>
+    <p style="color:var(--text-dim); margin:0;">Track your submitted complaints and replies.</p>
+  </a>
 
   <?php elseif ($user['role'] === 'category_admin'): ?>
     <div class="stat">
@@ -84,6 +92,14 @@ require __DIR__ . '/../includes/header.php';
       <div class="label">Assigned Projects</div>
       <div class="value"><?= count(admin_project_ids((int)$user['id'])) ?></div>
     </div>
+      <a class="card" href="<?= e(BASE_URL) ?>public/complaints/new.php" style="text-decoration:none; color:inherit;">
+    <h3 style="margin-top:0;">💬 Submit a Complaint</h3>
+    <p style="color:var(--text-dim); margin:0;">Ask a question or report an issue to the admin.</p>
+  </a>
+  <a class="card" href="<?= e(BASE_URL) ?>public/complaints/my.php" style="text-decoration:none; color:inherit;">
+    <h3 style="margin-top:0;">📨 My Complaints</h3>
+    <p style="color:var(--text-dim); margin:0;">Track your submitted complaints and replies.</p>
+  </a>
 
   <?php else: /* super_admin */ ?>
     <div class="stat"><div class="label">Total Members</div>
@@ -102,6 +118,17 @@ require __DIR__ . '/../includes/header.php';
       <div class="value"><?= $loanStats['active'] ?></div></div>
     <div class="stat"><div class="label">Pending Contributions + Expenses</div>
       <div class="value" style="color:var(--warning);"><?= $pendingContrib + $pendingExpense ?></div></div>
+        <?php
+    require_once __DIR__ . '/../includes/complaints_repo.php';
+    $complaintCounts = complaints_counts();
+  ?>
+  <a class="card" href="<?= e(BASE_URL) ?>public/complaints/manage.php" style="text-decoration:none; color:inherit;
+    <?= $complaintCounts['open'] > 0 ? 'border-color: var(--warning);' : '' ?>">
+    <h3 style="margin-top:0;">💬 Complaints</h3>
+    <p style="color:var(--text-dim); margin:0;">
+      <?= $complaintCounts['open'] ?> open · <?= $complaintCounts['answered'] ?> answered
+    </p>
+  </a>
   <?php endif; ?>
 </div>
 

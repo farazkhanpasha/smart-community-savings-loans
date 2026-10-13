@@ -52,6 +52,9 @@ $pageTitle = $pageTitle ?? APP_NAME;
               <hr>
               <a href="<?= e(BASE_URL) ?>public/loans/apply.php">Apply for Loan</a>
               <a href="<?= e(BASE_URL) ?>public/loans/list.php">My Loans</a>
+                <hr>
+  <a href="<?= e(BASE_URL) ?>public/complaints/new.php">Submit Complaint</a>
+  <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
 
             <?php elseif ($__user['role'] === 'category_admin'): ?>
   <a href="<?= e(BASE_URL) ?>public/funds.php">Central Fund</a>
@@ -63,6 +66,9 @@ $pageTitle = $pageTitle ?? APP_NAME;
   <hr>
   <a href="<?= e(BASE_URL) ?>public/loans/apply.php">Apply for Loan</a>
   <a href="<?= e(BASE_URL) ?>public/loans/list.php">My Loans & Guarantor Requests</a>
+    <hr>
+  <a href="<?= e(BASE_URL) ?>public/complaints/new.php">Submit Complaint</a>
+  <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
 
             <?php elseif ($__user['role'] === 'super_admin'): ?>
               <a href="<?= e(BASE_URL) ?>public/contributions/verify.php">Verify Contributions</a>
@@ -96,6 +102,8 @@ $pageTitle = $pageTitle ?? APP_NAME;
               <a href="<?= e(BASE_URL) ?>public/loans/manage.php">Manage Loans</a>
               <a href="<?= e(BASE_URL) ?>public/loans/verify_repayments.php">Verify Repayments</a>
               <hr>
+              <a href="<?= e(BASE_URL) ?>public/complaints/manage.php">Complaints</a>
+              
               <a href="<?= e(BASE_URL) ?>public/audit/list.php">Audit Log</a>
             </div>
           </div>
