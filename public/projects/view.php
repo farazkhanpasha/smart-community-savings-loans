@@ -37,20 +37,118 @@ require __DIR__ . '/../../includes/header.php';
 </p>
 
 <div class="grid" style="margin:20px 0;">
-  <div class="stat"><div class="label">Target</div>     <div class="value"><?= money($target) ?></div></div>
-  <div class="stat"><div class="label">Contributions</div><div class="value" style="color:var(--success);"><?= money($fin['contributions']) ?></div></div>
-  <div class="stat"><div class="label">Allocations</div><div class="value" style="color:var(--primary);"><?= money($fin['allocations']) ?></div></div>
-  <div class="stat"><div class="label">Expenses</div>    <div class="value" style="color:var(--warning);"><?= money($fin['expenses']) ?></div></div>
+  <div class="stat"><div class="label">Target</div>
+    <div class="value"><?= money($target) ?></div></div>
+
+  <div class="stat"><div class="label">Member Contributions</div>
+    <div class="value" style="color:var(--success);"><?= money($fin['contributions']) ?></div>
+    <div style="font-size:11px; color:var(--text-dim); margin-top:4px;">
+      From community members
+    </div>
+  </div>
+
+  <div class="stat"><div class="label">Allocations</div>
+    <div class="value" style="color:var(--primary);"><?= money($fin['allocations']) ?></div>
+    <div style="font-size:11px; color:var(--text-dim); margin-top:4px;">
+      From Central Fund
+    </div>
+  </div>
+
+  <div class="stat"><div class="label">Expenses</div>
+    <div class="value" style="color:var(--warning);"><?= money($fin['expenses']) ?></div></div>
 </div>
 
-<div class="card">
-  <div style="background:var(--bg); border-radius:8px; overflow:hidden; height:12px; margin-bottom:10px;">
-    <div style="background:var(--primary); height:100%; width:<?= $pct ?>%;"></div>
+<?php
+  require_once __DIR__ . '/../../includes/projects_repo.php';
+  $surplusPos = project_surplus_position($id);
+?>
+<?php if ($surplusPos['total_surplus'] > 0): ?>
+  <div class="card" style="border-color: rgba(245,158,11,.4); background: rgba(245,158,11,.06);">
+    <h3 style="margin-top:0; color:var(--warning);">💰 Project Surplus</h3>
+    <p style="margin:0 0 12px;">
+      This project has raised <b><?= money($surplusPos['total_surplus']) ?></b>
+      beyond its target of <?= money($surplusPos['target']) ?>.
+    </p>
+    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px;">
+      <div>
+        <div style="color:var(--text-dim); font-size:11px; text-transform:uppercase;">Total Surplus</div>
+        <div style="font-size:20px; font-weight:700; color:var(--warning);"><?= money($surplusPos['total_surplus']) ?></div>
+      </div>
+      <div>
+        <div style="color:var(--text-dim); font-size:11px; text-transform:uppercase;">Transferred to Central Fund</div>
+        <div style="font-size:20px; font-weight:700;"><?= money($surplusPos['transferred']) ?></div>
+      </div>
+      <div>
+        <div style="color:var(--text-dim); font-size:11px; text-transform:uppercase;">Available to Transfer</div>
+        <div style="font-size:20px; font-weight:700; color:var(--primary);"><?= money($surplusPos['available']) ?></div>
+      </div>
+    </div>
+    <?php if (current_user()['role'] === 'super_admin' && $surplusPos['available'] > 0): ?>
+      <a class="btn btn-primary" style="margin-top:14px;"
+         href="transfer_surplus.php?id=<?= (int)$id ?>">
+        Transfer surplus to Central Fund
+      </a>
+    <?php endif; ?>
   </div>
-  <p style="text-align:center; color:var(--text-dim); margin:0;">
-    <?= $pct ?>% funded
-    · Available for project: <b><?= money($fin['available']) ?></b>
-  </p>
+<?php endif; ?>
+
+<?php
+  $memberPct = $target > 0 ? min(100, round($fin['contributions'] / $target * 100)) : 0;
+  $allocPct  = $target > 0 ? min(100 - $memberPct, round($fin['allocations'] / $target * 100)) : 0;
+  $totalPct  = $target > 0 ? round($raised / $target * 100) : 0;
+  $over      = max(0, $raised - $target);
+?>
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px;">
+    <span><b>Funding progress</b></span>
+    <span style="color:var(--text-dim);"><?= $totalPct ?>% of target</span>
+  </div>
+
+  <!-- Stacked bar: green = member contributions, blue = allocations -->
+  <div style="background:var(--bg); border-radius:8px; overflow:hidden; height:16px; display:flex;">
+    <div style="background:var(--success); height:100%; width:<?= $memberPct ?>%;"
+         title="Member contributions: <?= money($fin['contributions']) ?>"></div>
+    <div style="background:var(--primary); height:100%; width:<?= $allocPct ?>%;"
+         title="Allocations from Central Fund: <?= money($fin['allocations']) ?>"></div>
+  </div>
+
+  <!-- Legend -->
+  <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; font-size:13px;">
+    <div>
+      <span style="display:inline-block; width:10px; height:10px; background:var(--success); border-radius:2px; margin-right:6px;"></span>
+      Members: <b><?= money($fin['contributions']) ?></b>
+      <span style="color:var(--text-dim);">(<?= $memberPct ?>%)</span>
+    </div>
+    <div>
+      <span style="display:inline-block; width:10px; height:10px; background:var(--primary); border-radius:2px; margin-right:6px;"></span>
+      Central Fund: <b><?= money($fin['allocations']) ?></b>
+      <span style="color:var(--text-dim);">(<?= $allocPct ?>%)</span>
+    </div>
+  </div>
+
+  <!-- Summary -->
+  <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border); display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; font-size:14px;">
+    <div>
+      <span style="color:var(--text-dim);">Total funding:</span>
+      <b><?= money($raised) ?></b>
+      <span style="color:var(--text-dim);">of target <?= money($target) ?></span>
+    </div>
+    <div>
+      <span style="color:var(--text-dim);">Available for project:</span>
+      <b style="color:var(--primary);"><?= money($fin['available']) ?></b>
+    </div>
+  </div>
+
+  <?php if ($over > 0): ?>
+    <div style="margin-top:14px; padding:10px 14px;
+                background: rgba(245,158,11,.08);
+                border-left: 3px solid var(--warning);
+                border-radius: 6px; font-size:13px;">
+      ⚠️ <b>Over-funded by <?= money($over) ?></b> — this project has received more than its target.
+      The surplus remains in the project's available balance for future expenses.
+    </div>
+  <?php endif; ?>
 </div>
 
 <div class="card">

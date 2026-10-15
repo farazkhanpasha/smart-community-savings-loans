@@ -43,26 +43,28 @@ function central_fund_position(): array
     $pdo = db();
 
     // Money IN
-    $totalIn     = central_fund_total();     // verified general contributions
-    $totalRepaid = (float)$pdo->query(
+    $totalIn          = central_fund_total();       // verified general contributions only
+    $totalRepaid      = (float)$pdo->query(
         'SELECT COALESCE(SUM(amount),0) FROM loan_repayments WHERE status = "verified"'
     )->fetchColumn();
+    $totalSurplus     = surplus_transferred_total();// surplus moved from projects
 
     // Money OUT
-    $totalAllocated = allocations_total();   // allocated to projects
+    $totalAllocated = allocations_total();
     $totalOutLoans  = (float)$pdo->query(
         'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status = "repaying"'
     )->fetchColumn();
 
     // Available = IN − OUT
-    $available = $totalIn + $totalRepaid - $totalAllocated - $totalOutLoans;
+    $available = $totalIn + $totalRepaid + $totalSurplus - $totalAllocated - $totalOutLoans;
 
     return [
-        'total_in'        => $totalIn,
-        'total_repaid'    => $totalRepaid,
-        'total_out'       => $totalAllocated,
-        'total_out_loans' => $totalOutLoans,
-        'available'       => $available,
-        'project_contrib' => project_contributions_total(),
+        'total_in'          => $totalIn,
+        'total_repaid'      => $totalRepaid,
+        'total_surplus'     => $totalSurplus,
+        'total_out'         => $totalAllocated,
+        'total_out_loans'   => $totalOutLoans,
+        'available'         => $available,
+        'project_contrib'   => project_contributions_total(),
     ];
 }

@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/users_repo.php';
 $user = require_login();
 
 $pos         = central_fund_position();
+$totalMoney = total_community_money();
 $outstanding = $pos['total_out_loans'];   // now provided by central_fund_position()
 $lendable    = loans_lendable_amount();
 $totalRepaid = $pos['total_repaid'];
@@ -35,6 +36,20 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="grid" style="margin:20px 0;">
   <div class="stat">
+      <div class="stat">
+    <div class="label">Total Community Money</div>
+    <div class="value" style="color:var(--primary);"><?= money($totalMoney['total_in'] - $totalMoney['total_out']) ?></div>
+    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
+      General + Projects + Repayments − Allocations − Loans out
+    </div>
+  </div>
+  <div class="stat">
+    <div class="label">Total Project Contributions</div>
+    <div class="value" style="color:var(--success);"><?= money($totalMoney['project_contrib']) ?></div>
+    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
+      Verified, earmarked for projects
+    </div>
+  </div>
     <div class="label">Central Fund (available)</div>
     <div class="value" style="color:var(--success);"><?= money($pos['available']) ?></div>
     <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
@@ -185,11 +200,16 @@ require __DIR__ . '/../includes/header.php';
       <div class="mf-col">
         <div class="mf-badge mf-badge-green">Contribution (general)</div>
         <div class="mf-arrow-down"></div>
-        <div class="mf-node mf-node-central">
+                <div class="mf-node mf-central-node">
           <div class="mf-icon">🏦</div>
           <div class="mf-title">Central Fund</div>
           <div class="mf-sub">
             <?= money($pos['available']) ?> available
+            <?php if ($pos['total_surplus'] > 0): ?>
+              <br><span style="font-size:11px; color:var(--warning);">
+                incl. <?= money($pos['total_surplus']) ?> project surplus
+              </span>
+            <?php endif; ?>
           </div>
         </div>
 

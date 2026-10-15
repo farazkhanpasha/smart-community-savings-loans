@@ -35,6 +35,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+        // NO ONE can verify their own contribution
+    if ((int)$contrib['member_id'] === (int)$user['id']) {
+        flash('error', 'You cannot verify your own contribution.');
+        redirect($redirect);
+    }
+
     // Super Admin only verifies general-fund contributions
     if ($user['role'] === 'super_admin' && $contrib['project_id'] !== null) {
         flash('error', 'Project contributions are verified by the assigned Category Admin.');

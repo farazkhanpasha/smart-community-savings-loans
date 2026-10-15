@@ -124,3 +124,95 @@ function project_contributions_total(): float
     $stmt->execute();
     return (float)$stmt->fetchColumn();
 }
+
+/** Total surplus already transferred to the Central Fund. */
+function surplus_transferred_total(): float
+{
+    return (float)db()->query(
+        'SELECT COALESCE(SUM(amount),0) FROM project_surplus'
+    )->fetchColumn();
+}
+
+/**
+ * Returns [raised, target, surplus_available, surplus_transferred] for a project.
+ * surplus_available = amount raised OVER the target, not yet transferred.
+ * surplus_transferred = already transferred to Central Fund.
+ */
+function project_surplus_position(int $projectId): array
+{
+    $pdo = db();
+
+    // Total verified contributions for this project
+    $stmt = $pdo->prepare(
+        'SELECT COALESCE(SUM(amount),0) FROM contributions
+         WHERE project_id = ? AND status = "verified"'
+    );
+    $stmt->execute([$projectId]);
+    $raised = (float)$stmt->fetchColumn();
+
+    // Target
+    $stmt = $pdo->prepare('SELECT target_amount FROM projects WHERE id = ?');
+    $stmt->execute([$projectId]);
+    $target = (float)$stmt->fetchColumn();
+
+    // Already transferred
+    $stmt = $pdo->prepare(
+        'SELECT COALESCE(SUM(amount),0) FROM project_surplus WHERE project_id = ?'
+    );
+    $stmt->execute([$projectId]);
+    $transferred = (float)$stmt->fetchColumn();
+
+    // Surplus = how far over target the raised amount is, minus what's already been moved
+    $totalSurplus = max(0, $raised - $target);
+    $available    = max(0, $totalSurplus - $transferred);
+
+    return [
+        'raised'      => $raised,
+        'target'      => $target,
+        'total_surplus' => $totalSurplus,
+        'transferred' => $transferred,
+        'available'   => $available,
+    ];
+}
+
+/**
+ * Record a surplus transfer from a project to the Central Fund.
+ */
+function surplus_transfer(int $projectId, float $amount, int $userId, ?string $note = null): int
+{
+    $stmt = db()->prepare(
+        'INSERT INTO project_surplus (project_id, amount, note, recorded_by)
+         VALUES (?, ?, ?, ?)'
+    );
+    $stmt->execute([$projectId, $amount, $note, $userId]);
+    return (int)db()->lastInsertId();
+}
+
+/** Total community money = General Fund + all project contributions + loan repayments − loans outstanding */
+function total_community_money(): array
+{
+    $pdo = db();
+    $generalContrib  = central_fund_total();
+    $projectContrib  = project_contributions_total();
+    $repaid          = (float)$pdo->query(
+        'SELECT COALESCE(SUM(amount),0) FROM loan_repayments WHERE status = "verified"'
+    )->fetchColumn();
+    $loansOut        = (float)$pdo->query(
+        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status = "repaying"'
+    )->fetchColumn();
+    $allocatedToProj = allocations_total();
+    $spentOnProj     = (float)$pdo->query(
+        'SELECT COALESCE(SUM(amount),0) FROM expenses WHERE status = "verified"'
+    )->fetchColumn();
+
+    return [
+        'general_contrib'  => $generalContrib,
+        'project_contrib'  => $projectContrib,
+        'loan_repaid'      => $repaid,
+        'loans_out'        => $loansOut,
+        'allocated'        => $allocatedToProj,
+        'spent'            => $spentOnProj,
+        'total_in'         => $generalContrib + $projectContrib + $repaid,
+        'total_out'        => $allocatedToProj + $loansOut,
+    ];
+}
