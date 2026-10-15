@@ -242,7 +242,23 @@ CREATE TABLE announcements (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 11. AUDIT LOG
+-- 11. PROJECT SURPLUS TRANSFERS
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS project_surplus;
+CREATE TABLE project_surplus (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    project_id  INT             NOT NULL,
+    amount      DECIMAL(12,2)   NOT NULL,
+    note        TEXT            DEFAULT NULL,
+    recorded_by INT             NOT NULL,
+    created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (project_id)  REFERENCES projects(id) ON DELETE CASCADE,
+    FOREIGN KEY (recorded_by) REFERENCES users(id),
+    INDEX idx_project (project_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 12. AUDIT LOG
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS audit_log;
 CREATE TABLE audit_log (

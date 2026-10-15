@@ -6,6 +6,7 @@ $projects = projects_all();
 $pageTitle = 'Projects';
 require __DIR__ . '/../../includes/header.php';
 ?>
+<p><a href="<?= e(BASE_URL) ?>public/dashboard.php">← Back to Dashboard</a></p>
 <h1>Community Projects</h1>
 <p style="color:var(--text-dim);">
   Browse community projects and see live progress. Sign in to contribute.

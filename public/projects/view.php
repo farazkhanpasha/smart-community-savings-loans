@@ -30,11 +30,14 @@ require __DIR__ . '/../../includes/header.php';
   <?php endif; ?>
 </p>
 <h1><?= e($project['title']) ?> <span class="pill"><?= e($project['status']) ?></span></h1>
-<p style="color:var(--text-dim);">
-  Managed by: <b><?= e($project['admin_name'] ?? '— unassigned —') ?></b>
-  · Created by: <?= e($project['creator_name'] ?? '—') ?>
-  · <?= e(date('d M Y', strtotime($project['created_at']))) ?>
-</p>
+  <p style="color:var(--text-dim);">
+    Managed by: <b><?= e($project['admin_name'] ?? '— unassigned —') ?></b>
+    · Created by: <?= e($project['creator_name'] ?? '—') ?>
+    · <?= e(date('d M Y', strtotime($project['created_at']))) ?>
+    <?php if (current_user()['role'] === 'super_admin' && $project['status'] !== 'completed'): ?>
+      · <a href="settle.php?id=<?= (int)$id ?>" class="btn btn-small btn-primary" style="padding: 2px 8px; font-size: 11px;">Settle & Close</a>
+    <?php endif; ?>
+  </p>
 
 <div class="grid" style="margin:20px 0;">
   <div class="stat"><div class="label">Target</div>

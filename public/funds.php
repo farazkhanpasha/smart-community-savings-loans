@@ -18,16 +18,21 @@ $projects = projects_all();
 $projectTotalContrib = 0;
 $projectTotalAlloc   = 0;
 $projectTotalExpense = 0;
+$totalUntransferredSurplus = 0;
 foreach ($projects as $p) {
     $fin = project_financials((int)$p['id']);
     $projectTotalContrib += $fin['contributions'];
     $projectTotalAlloc   += $fin['allocations'];
     $projectTotalExpense += $fin['expenses'];
+    
+    $surplusPos = project_surplus_position((int)$p['id']);
+    $totalUntransferredSurplus += $surplusPos['available'];
 }
 
 $pageTitle = 'Community Fund';
 require __DIR__ . '/../includes/header.php';
 ?>
+<p><a href="<?= e(BASE_URL) ?>public/dashboard.php">← Back to Dashboard</a></p>
 <h1>Community Fund Transparency</h1>
 <p style="color:var(--text-dim);">
   Live snapshot of community money — where it came from and where it went.
@@ -36,24 +41,24 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="grid" style="margin:20px 0;">
   <div class="stat">
-      <div class="stat">
-    <div class="label">Total Community Money</div>
+    <div class="label">Total Community Funds (all locations)</div>
     <div class="value" style="color:var(--primary);"><?= money($totalMoney['total_in'] - $totalMoney['total_out']) ?></div>
     <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      General + Projects + Repayments − Allocations − Loans out
+      Total money currently held in Central Fund and all projects.
     </div>
   </div>
   <div class="stat">
-    <div class="label">Total Project Contributions</div>
-    <div class="value" style="color:var(--success);"><?= money($totalMoney['project_contrib']) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Verified, earmarked for projects
-    </div>
-  </div>
     <div class="label">Central Fund (available)</div>
     <div class="value" style="color:var(--success);"><?= money($pos['available']) ?></div>
     <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Free cash in the pool
+      Free cash ready to be allocated or lent out.
+    </div>
+  </div>
+  <div class="stat">
+    <div class="label">Untransferred Project Surplus</div>
+    <div class="value" style="color:var(--warning);"><?= money($totalUntransferredSurplus) ?></div>
+    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
+      Extra funds sitting in projects beyond their targets.
     </div>
   </div>
   <div class="stat">
@@ -74,7 +79,7 @@ require __DIR__ . '/../includes/header.php';
     <div class="label">Allocated to Projects</div>
     <div class="value" style="color:var(--primary);"><?= money($pos['total_out']) ?></div>
     <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Moved from Central Fund
+      Net amount moved from Central Fund to projects.
     </div>
   </div>
   <div class="stat">
@@ -91,6 +96,12 @@ require __DIR__ . '/../includes/header.php';
       Same as Central Fund available
     </div>
   </div>
+</div>
+
+<div class="card" style="background: rgba(56,189,248,.05); border-left: 4px solid var(--primary); font-size: 14px;">
+    <b>Accounting Note:</b> Allocations sent to a project stay in that project's balance until the project is 
+    <b>Completed and Settled</b>. If a project ends up with excess funds (from contributions exceeding target 
+    or unused allocations), the Super Admin can return the excess to the Central Fund via <b>Project Settlement</b>.
 </div>
 
 <div class="card">

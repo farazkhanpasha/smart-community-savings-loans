@@ -57,9 +57,8 @@ $pageTitle = $pageTitle ?? APP_NAME;
   <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
 
             <?php elseif ($__user['role'] === 'category_admin'): ?>
-  <a href="<?= e(BASE_URL) ?>public/funds.php">Central Fund</a>
-  <a href="<?= e(BASE_URL) ?>public/contributions/verify.php">Verify Contributions</a>
-  <a href="<?= e(BASE_URL) ?>public/contributions/history.php">Contribution History</a>
+              <a href="<?= e(BASE_URL) ?>public/contributions/verify.php">Verify Contributions</a>
+              <a href="<?= e(BASE_URL) ?>public/contributions/history.php">Contribution History</a>
   <hr>
   <a href="<?= e(BASE_URL) ?>public/expenses/add.php">Submit Expense</a>
   <a href="<?= e(BASE_URL) ?>public/expenses/list.php">My Expenses</a>

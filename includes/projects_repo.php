@@ -188,6 +188,55 @@ function surplus_transfer(int $projectId, float $amount, int $userId, ?string $n
     return (int)db()->lastInsertId();
 }
 
+/**
+ * Settle a project: return all leftover funds to Central Fund and mark completed.
+ * Leftover = Contributions + Allocations - Expenses.
+ * Surplus part goes to project_surplus table.
+ * Unused allocation part goes back as a negative allocation.
+ */
+function project_settle(int $projectId, int $adminId, string $note = ''): array
+{
+    $pdo = db();
+    $fin = project_financials($projectId);
+    $surplusPos = project_surplus_position($projectId);
+    
+    $leftover = $fin['available'];
+    if ($leftover <= 0) {
+        $stmt = $pdo->prepare('UPDATE projects SET status = "completed" WHERE id = ?');
+        $stmt->execute([$projectId]);
+        return ['surplus' => 0, 'allocation_returned' => 0];
+    }
+
+    $pdo->beginTransaction();
+    try {
+        // 1. Return available surplus first
+        $surplusToReturn = $surplusPos['available'];
+        if ($surplusToReturn > 0) {
+            surplus_transfer($projectId, $surplusToReturn, $adminId, 'Project Settlement: ' . $note);
+        }
+
+        // 2. Return remaining leftover as negative allocation
+        $remainingToReturn = $leftover - $surplusToReturn;
+        if ($remainingToReturn > 0) {
+            require_once __DIR__ . '/allocations_repo.php';
+            allocation_create($projectId, -$remainingToReturn, 'Project Settlement Return: ' . $note, $adminId);
+        }
+
+        // 3. Mark project completed
+        $stmt = $pdo->prepare('UPDATE projects SET status = "completed" WHERE id = ?');
+        $stmt->execute([$projectId]);
+
+        $pdo->commit();
+        return [
+            'surplus' => $surplusToReturn,
+            'allocation_returned' => $remainingToReturn
+        ];
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
 /** Total community money = General Fund + all project contributions + loan repayments − loans outstanding */
 function total_community_money(): array
 {
@@ -213,6 +262,6 @@ function total_community_money(): array
         'allocated'        => $allocatedToProj,
         'spent'            => $spentOnProj,
         'total_in'         => $generalContrib + $projectContrib + $repaid,
-        'total_out'        => $allocatedToProj + $loansOut,
+        'total_out'        => $spentOnProj + $loansOut, // Changed from allocated + loansOut
     ];
 }

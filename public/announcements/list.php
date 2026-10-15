@@ -8,6 +8,7 @@ $rows = announcements_all();
 $pageTitle = 'Announcements';
 require __DIR__ . '/../../includes/header.php';
 ?>
+<p><a href="<?= e(BASE_URL) ?>public/dashboard.php">← Back to Dashboard</a></p>
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
   <h1 style="margin:0;">Announcements</h1>
   <?php if ($user['role'] === 'super_admin'): ?>

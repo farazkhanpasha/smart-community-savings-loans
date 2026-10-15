@@ -8,6 +8,7 @@ $items = activity_feed(50);
 $pageTitle = 'Activity Feed';
 require __DIR__ . '/../includes/header.php';
 ?>
+<p><a href="<?= e(BASE_URL) ?>public/dashboard.php">← Back to Dashboard</a></p>
 <h1>Community Activity</h1>
 <p style="color:var(--text-dim);">Recent happenings across the community — contributions, projects, expenses, loans, and new members.</p>
 
