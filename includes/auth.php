@@ -56,6 +56,81 @@ function auth_logout(): void
     session_destroy();
 }
 
+/**
+ * Initiate a password reset for the given email.
+ * Always returns ok => true so we don't reveal whether an email exists.
+ * In DEBUG_MODE the reset link is written to uploads/password_reset_dev.log.
+ * In production, replace the DEBUG branch with real email sending (SMTP/PHPMailer).
+ */
+function auth_request_password_reset(string $email): array
+{
+    $pdo = db();
+    $stmt = $pdo->prepare('SELECT id, email FROM users WHERE email = ? LIMIT 1');
+    $stmt->execute([strtolower(trim($email))]);
+    $user = $stmt->fetch();
+
+    if (!$user) {
+        // Don't reveal whether the email is registered.
+        return ['ok' => true, 'error' => null];
+    }
+
+    $token  = bin2hex(random_bytes(32)); // 64-char secure token
+    $expires = date('Y-m-d H:i:s', time() + 60 * 60); // valid for 1 hour
+
+    $pdo->prepare(
+        'UPDATE users SET password_reset_token = ?, password_reset_expires_at = ? WHERE id = ?'
+    )->execute([$token, $expires, (int)$user['id']]);
+
+    if (DEBUG_MODE) {
+        $log = BASE_PATH . 'uploads' . DIRECTORY_SEPARATOR . 'password_reset_dev.log';
+        $resetUrl = BASE_URL . 'public/reset_password.php?token=' . $token;
+        @file_put_contents(
+            $log,
+            date('Y-m-d H:i:s') . " | user#{$user['id']} ({$user['email']}) | token: $token | reset_url: $resetUrl\n",
+            FILE_APPEND
+        );
+    } else {
+        // Production: send the reset link via email (SMTP/PHPMailer)
+    }
+
+    return ['ok' => true, 'error' => null];
+}
+
+/**
+ * Reset the user's password using a valid, unexpired reset token.
+ * The token is single-use and is cleared on success.
+ */
+function auth_reset_password(string $token, string $newPassword): array
+{
+    if (strlen($newPassword) < 8) {
+        return ['ok' => false, 'error' => 'Password must be at least 8 characters.'];
+    }
+
+    $pdo = db();
+    $stmt = $pdo->prepare(
+        'SELECT id, password_reset_token, password_reset_expires_at FROM users
+         WHERE password_reset_token = ? LIMIT 1'
+    );
+    $stmt->execute([$token]);
+    $row = $stmt->fetch();
+
+    if (!$row) {
+        return ['ok' => false, 'error' => 'Invalid or expired reset link.'];
+    }
+
+    if (strtotime($row['password_reset_expires_at']) < time()) {
+        return ['ok' => false, 'error' => 'Reset link has expired. Please request a new one.'];
+    }
+
+    $hash = password_hash($newPassword, PASSWORD_BCRYPT);
+    $pdo->prepare(
+        'UPDATE users SET password_hash = ?, password_reset_token = NULL, password_reset_expires_at = NULL
+         WHERE id = ?'
+    )->execute([$hash, (int)$row['id']]);
+
+    return ['ok' => true, 'error' => null];
+}
+
 function auth_register(array $data): array
 {
     $pdo = db();

@@ -57,7 +57,10 @@ require __DIR__ . '/../includes/header.php';
       <button type="submit" class="btn btn-primary btn-block">Sign in</button>
     </form>
 
-    <p style="margin-top:16px; text-align:center; color:var(--text-dim); font-size:14px;">
+    <p style="margin-top:10px; text-align:center; color:var(--text-dim); font-size:14px;">
+      <a href="<?= e(BASE_URL) ?>public/forgot_password.php">Forgot your password?</a>
+    </p>
+    <p style="margin-top:6px; text-align:center; color:var(--text-dim); font-size:14px;">
       New here? <a href="<?= e(BASE_URL) ?>public/register.php">Create an account</a>
     </p>
   </div>
