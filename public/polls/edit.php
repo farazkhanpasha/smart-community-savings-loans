@@ -3,8 +3,6 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/polls_repo.php';
 require_once __DIR__ . '/../../includes/audit.php';
 
-verify_csrf();
-
 $user = require_role('super_admin');
 
 $id = (int)input('id', 0);

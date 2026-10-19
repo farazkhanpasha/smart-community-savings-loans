@@ -13,8 +13,6 @@ $old = [
     'category_admin_id' => '',
 ];
 
-verify_csrf();
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old = array_merge($old, [
         'title'             => input('title', ''),

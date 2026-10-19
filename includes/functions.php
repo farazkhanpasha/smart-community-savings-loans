@@ -236,11 +236,44 @@ function csrf_token(): string {
     return $_SESSION['csrf_token'];
 }
 
+/**
+ * Verify the CSRF token sent with the current request.
+ *
+ * NOTE: start_session() is called first so that $_SESSION is populated with
+ * the token generated when the form was rendered. Without it the comparison
+ * below would always fail.
+ */
 function verify_csrf(): void {
     start_session();
-    $token = $_POST['csrf_token'] ?? '';
-    if (!$token || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
-        http_response_code(403);
-        die('403 Forbidden: CSRF token validation failed. Please go back and try again.');
+    $token    = $_POST['csrf_token'] ?? '';
+    $expected = $_SESSION['csrf_token'] ?? '';
+
+    if ($token === '' || $expected === '' || !hash_equals($expected, $token)) {
+        // Send the user back where they came from instead of showing a
+        // raw 403 page, so a stale/expired session is easy to recover from.
+        $back = $_SERVER['HTTP_REFERER'] ?? '';
+        if ($back === '' || strpos($back, BASE_URL) !== 0) {
+            $back = BASE_URL . 'public/dashboard.php';
+        }
+        flash('error', 'Your session expired or the security token was invalid. Please try again.');
+        redirect($back);
     }
+}
+
+/**
+ * AUTO-CSRF PROTECTION
+ * Automatically verifies the CSRF token on every POST request.
+ *
+ * This runs as soon as functions.php is loaded (i.e. before any page logic),
+ * so the request is rejected before it can change any data.
+ *
+ * Pages that legitimately have no session yet (login, register, OTP
+ * verification, forgot password) opt out by defining SKIP_CSRF at the very
+ * top of the file, before it includes auth.php.
+ */
+if (
+    ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+    && !defined('SKIP_CSRF')
+) {
+    verify_csrf();
 }

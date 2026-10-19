@@ -5,8 +5,6 @@ require_once __DIR__ . '/../../includes/audit.php';
 
 $admin = require_role('super_admin');
 
-verify_csrf();
-
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect(BASE_URL . 'public/users/list.php');
 }

@@ -14,8 +14,6 @@ $position = central_fund_position();
 $errors = [];
 $old = ['project_id' => (int)input('project_id', 0), 'amount' => '', 'note' => ''];
 
-verify_csrf();
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['project_id'] = (int)input('project_id', 0);
     $old['amount']     = input('amount', '');

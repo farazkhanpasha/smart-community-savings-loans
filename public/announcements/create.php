@@ -8,8 +8,6 @@ $user = require_role('super_admin');
 $errors = [];
 $old = ['title' => '', 'body' => ''];
 
-verify_csrf();
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['title'] = input('title', '');
     $old['body']  = input('body', '');

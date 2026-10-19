@@ -15,8 +15,6 @@ if (!$project) {
 
 $errors = [];
 
-verify_csrf();
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $data = [
         'title'             => input('title', ''),

@@ -14,8 +14,6 @@ if (!$myProjectIds) {
 }
 
 // Only my projects
-verify_csrf();
-
 $all = projects_all();
 $myProjects = array_filter($all, fn($p) => in_array((int)$p['id'], $myProjectIds, true));
 $myProjects = array_filter($myProjects, fn($p) => in_array($p['status'], ['open','ongoing'], true));

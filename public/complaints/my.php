@@ -8,8 +8,6 @@ $user = require_login();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && input('action') === 'close') {
     $id = (int)input('id', 0);
     $c = complaint_find($id);
-verify_csrf();
-
     if ($c && (int)$c['member_id'] === (int)$user['id']) {
         complaint_close($id, (int)$user['id']);
         flash('success', 'Ticket closed.');

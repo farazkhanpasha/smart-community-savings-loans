@@ -17,8 +17,6 @@ if ((int)$loan['member_id'] !== (int)$user['id']) {
     die('403 Forbidden');
 }
 
-verify_csrf();
-
 // FIX: Only allow repayment on actual disbursed/repaying loans
 if (!in_array($loan['status'], ['disbursed','repaying'], true)) {
     flash('info', 'This loan is not currently repayable.');

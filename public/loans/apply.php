@@ -19,8 +19,6 @@ $old = [
     'reason'        => '',
     'guarantor_ids' => [],
 ];
-verify_csrf();
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($hasActive) {
         $errors[] = 'You have an active loan. Repay it before applying for a new one.';

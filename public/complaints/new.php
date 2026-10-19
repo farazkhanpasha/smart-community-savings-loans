@@ -8,8 +8,6 @@ $user = require_login();
 $errors = [];
 $old = ['subject' => '', 'message' => '', 'category' => 'general', 'related_id' => ''];
 
-verify_csrf();
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['subject']    = input('subject', '');
     $old['message']    = input('message', '');

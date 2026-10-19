@@ -14,8 +14,6 @@ if ($user['role'] === 'category_admin') {
 }
 
 // Handle verify / reject
-verify_csrf();
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id       = (int)input('id', 0);
     $decision = input('decision', '');
