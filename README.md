@@ -15,25 +15,54 @@ A web-based platform for community fund management and micro-lending.
 - Loan credibility scoring for borrowers and guarantors
 - Community voting (polls)
 - Announcements and media gallery
-- Audit log for every critical action
+- Audit log for critical actions
 - Notification system
-- Live dashboards and financial reports
+- Dashboards and financial reports
+- Member complaints and admin replies
 
 ## Tech Stack
 
-- **Backend:** PHP 8.1
-- **Database:** MySQL / MariaDB 10.4
+- **Backend:** PHP 8.1+
+- **Database:** MySQL / MariaDB 10.4+
 - **Frontend:** HTML5, CSS3, Vanilla JavaScript
 - **Charts:** Chart.js
 - **Server:** Apache (XAMPP)
 
-## Setup
+## Fresh installation
 
-1. Install XAMPP and start Apache + MySQL
-2. Import `database/schema.sql` into a new `smart_community` database
-3. Copy the project folder into `C:\xampp\htdocs\smart-community\`
-4. Open `http://localhost/smart-community/public/login.php`
-5. Log in with the Super Admin account (see seed script)
+1. Install XAMPP and start **Apache** and **MySQL**.
+2. Open phpMyAdmin and create a database named `smart_community` using `utf8mb4_unicode_ci`.
+3. Import `database/schema.sql` into that empty database. The schema no longer drops tables or existing data.
+4. Copy the project folder to `C:\xampp\htdocs\smart-community\`.
+5. Check `config/db.php` and `config/constants.php` if your database credentials or folder name differ from the defaults.
+6. Create the first Super Admin from PowerShell. Set the three environment variables for this terminal session (use your own values):
+
+   ```powershell
+   $env:SC_ADMIN_NAME = "Your Name"
+   $env:SC_ADMIN_EMAIL = "admin@example.com"
+   $env:SC_ADMIN_PASSWORD = "Use-A-Unique-Password-12+"
+   php database/seed.php
+   ```
+
+   Run the command from the project directory. The script is CLI-only and refuses to overwrite an existing email. Do not commit real credentials.
+
+7. Open `http://localhost/smart-community/public/login.php` and sign in with the Super Admin email and password you supplied.
+
+## Updating an existing database
+
+1. Back up `smart_community` in phpMyAdmin first.
+2. Select the existing database and import `database/migrate_v1_1.sql`.
+3. The migration adds the missing password-reset and loan-document columns and creates the missing notifications, complaints, and project-media tables. It does not drop existing data.
+4. If the migration reports an error, stop and review the error rather than deleting tables or importing the fresh-install schema over live data.
+
+The migration targets MariaDB 10.4+ (as bundled with many XAMPP versions). Confirm the database version before running it.
+
+## Important development notes
+
+- This is an academic project and has not been security-reviewed for production deployment.
+- `config/constants.php` currently enables development debugging. Disable it before any deployment and configure real email delivery before using password reset or OTP with real users.
+- The default database connection in `config/db.php` is intended for a local XAMPP installation (`root` with an empty password). Do not use these credentials on a public server.
+- Back up the database before schema changes. Never use destructive reset scripts on a database containing financial records.
 
 ## Authors
 

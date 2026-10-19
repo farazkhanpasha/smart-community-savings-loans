@@ -41,12 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($redirect);
     }
 
-    // Super Admin only verifies general-fund contributions
-    if ($user['role'] === 'super_admin' && $contrib['project_id'] !== null) {
-        flash('error', 'Project contributions are verified by the assigned Category Admin.');
-        redirect($redirect);
-    }
-
+   
     if (!in_array($decision, ['verified','rejected'], true)) {
         flash('error', 'Invalid decision.');
         redirect($redirect);

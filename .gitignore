@@ -17,7 +17,6 @@ uploads/*.log
 *.log
 
 # Dev-only files (delete before submission)
-database/seed.php
 database/demo_data.php
 
 # OS files
