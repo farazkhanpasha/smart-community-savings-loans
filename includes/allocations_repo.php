@@ -30,14 +30,6 @@ function allocations_total(): float
     return (float)db()->query('SELECT COALESCE(SUM(amount),0) FROM allocations')->fetchColumn();
 }
 
-/**
- * Central Fund position:
- *   total_in     = verified contributions to general fund
- *   total_out    = all allocations (money moved into projects)
- *   available    = total_in - total_out
- *
- * Also returns project-scoped contribution totals for clarity.
- */
 function central_fund_position(): array
 {
     $pdo = db();
@@ -51,8 +43,10 @@ function central_fund_position(): array
 
     // Money OUT
     $totalAllocated = allocations_total();
+    
+    // FIX: Include 'completed' and 'defaulted' so the fund doesn't overstate when a loan is paid off
     $totalOutLoans  = (float)$pdo->query(
-        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status = "repaying"'
+        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ("repaying", "completed", "defaulted")'
     )->fetchColumn();
 
     // Available = IN − OUT

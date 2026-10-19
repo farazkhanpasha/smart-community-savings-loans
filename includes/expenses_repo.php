@@ -45,7 +45,9 @@ function expenses_all(array $filters = []): array
         $sql .= ' AND e.submitted_by = ?';
         $args[] = (int)$filters['submitted_by'];
     }
-    if (!empty($filters['admin_project_ids'])) {
+    
+    // FIX: The 1=0 guard must be reachable even if the array is empty
+    if (array_key_exists('admin_project_ids', $filters) && is_array($filters['admin_project_ids'])) {
         $ids = array_map('intval', $filters['admin_project_ids']);
         if ($ids) {
             $place = implode(',', array_fill(0, count($ids), '?'));

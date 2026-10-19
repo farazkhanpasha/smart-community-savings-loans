@@ -64,13 +64,6 @@ function projects_update(int $id, array $data): void
     ]);
 }
 
-/**
- * Compute a project's financial position:
- *   verified_contributions = SUM of verified project contributions
- *   allocations            = SUM of allocations
- *   verified_expenses      = SUM of verified expenses
- *   available              = contributions + allocations - expenses
- */
 function project_financials(int $projectId): array
 {
     $pdo = db();
@@ -95,15 +88,21 @@ function project_financials(int $projectId): array
     $stmt->execute([$projectId]);
     $expenses = (float)$stmt->fetchColumn();
 
+    // FIX: Subtract surplus transferred so we don't count it twice in the project balance
+    $stmt = $pdo->prepare(
+        'SELECT COALESCE(SUM(amount),0) FROM project_surplus WHERE project_id = ?'
+    );
+    $stmt->execute([$projectId]);
+    $surplusTransferred = (float)$stmt->fetchColumn();
+
     return [
         'contributions' => $contributions,
         'allocations'   => $allocations,
         'expenses'      => $expenses,
-        'available'     => $contributions + $allocations - $expenses,
+        'available'     => $contributions + $allocations - $expenses - $surplusTransferred,
     ];
 }
 
-/** Total money verified into the general/central fund (project_id IS NULL). */
 function central_fund_total(): float
 {
     $stmt = db()->prepare(
@@ -114,7 +113,6 @@ function central_fund_total(): float
     return (float)$stmt->fetchColumn();
 }
 
-/** Total verified project contributions (project_id IS NOT NULL). */
 function project_contributions_total(): float
 {
     $stmt = db()->prepare(
@@ -125,7 +123,6 @@ function project_contributions_total(): float
     return (float)$stmt->fetchColumn();
 }
 
-/** Total surplus already transferred to the Central Fund. */
 function surplus_transferred_total(): float
 {
     return (float)db()->query(
@@ -133,16 +130,10 @@ function surplus_transferred_total(): float
     )->fetchColumn();
 }
 
-/**
- * Returns [raised, target, surplus_available, surplus_transferred] for a project.
- * surplus_available = amount raised OVER the target, not yet transferred.
- * surplus_transferred = already transferred to Central Fund.
- */
 function project_surplus_position(int $projectId): array
 {
     $pdo = db();
 
-    // Total verified contributions for this project
     $stmt = $pdo->prepare(
         'SELECT COALESCE(SUM(amount),0) FROM contributions
          WHERE project_id = ? AND status = "verified"'
@@ -150,19 +141,16 @@ function project_surplus_position(int $projectId): array
     $stmt->execute([$projectId]);
     $raised = (float)$stmt->fetchColumn();
 
-    // Target
     $stmt = $pdo->prepare('SELECT target_amount FROM projects WHERE id = ?');
     $stmt->execute([$projectId]);
     $target = (float)$stmt->fetchColumn();
 
-    // Already transferred
     $stmt = $pdo->prepare(
         'SELECT COALESCE(SUM(amount),0) FROM project_surplus WHERE project_id = ?'
     );
     $stmt->execute([$projectId]);
     $transferred = (float)$stmt->fetchColumn();
 
-    // Surplus = how far over target the raised amount is, minus what's already been moved
     $totalSurplus = max(0, $raised - $target);
     $available    = max(0, $totalSurplus - $transferred);
 
@@ -175,9 +163,6 @@ function project_surplus_position(int $projectId): array
     ];
 }
 
-/**
- * Record a surplus transfer from a project to the Central Fund.
- */
 function surplus_transfer(int $projectId, float $amount, int $userId, ?string $note = null): int
 {
     $stmt = db()->prepare(
@@ -188,12 +173,6 @@ function surplus_transfer(int $projectId, float $amount, int $userId, ?string $n
     return (int)db()->lastInsertId();
 }
 
-/**
- * Settle a project: return all leftover funds to Central Fund and mark completed.
- * Leftover = Contributions + Allocations - Expenses.
- * Surplus part goes to project_surplus table.
- * Unused allocation part goes back as a negative allocation.
- */
 function project_settle(int $projectId, int $adminId, string $note = ''): array
 {
     $pdo = db();
@@ -209,20 +188,17 @@ function project_settle(int $projectId, int $adminId, string $note = ''): array
 
     $pdo->beginTransaction();
     try {
-        // 1. Return available surplus first
         $surplusToReturn = $surplusPos['available'];
         if ($surplusToReturn > 0) {
             surplus_transfer($projectId, $surplusToReturn, $adminId, 'Project Settlement: ' . $note);
         }
 
-        // 2. Return remaining leftover as negative allocation
         $remainingToReturn = $leftover - $surplusToReturn;
         if ($remainingToReturn > 0) {
             require_once __DIR__ . '/allocations_repo.php';
             allocation_create($projectId, -$remainingToReturn, 'Project Settlement Return: ' . $note, $adminId);
         }
 
-        // 3. Mark project completed
         $stmt = $pdo->prepare('UPDATE projects SET status = "completed" WHERE id = ?');
         $stmt->execute([$projectId]);
 
@@ -237,7 +213,6 @@ function project_settle(int $projectId, int $adminId, string $note = ''): array
     }
 }
 
-/** Total community money = General Fund + all project contributions + loan repayments − loans outstanding */
 function total_community_money(): array
 {
     $pdo = db();
@@ -246,9 +221,12 @@ function total_community_money(): array
     $repaid          = (float)$pdo->query(
         'SELECT COALESCE(SUM(amount),0) FROM loan_repayments WHERE status = "verified"'
     )->fetchColumn();
+    
+    // FIX: Include completed loans here too
     $loansOut        = (float)$pdo->query(
-        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status = "repaying"'
+        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ("repaying", "completed", "defaulted")'
     )->fetchColumn();
+    
     $allocatedToProj = allocations_total();
     $spentOnProj     = (float)$pdo->query(
         'SELECT COALESCE(SUM(amount),0) FROM expenses WHERE status = "verified"'
@@ -262,6 +240,6 @@ function total_community_money(): array
         'allocated'        => $allocatedToProj,
         'spent'            => $spentOnProj,
         'total_in'         => $generalContrib + $projectContrib + $repaid,
-        'total_out'        => $spentOnProj + $loansOut, // Changed from allocated + loansOut
+        'total_out'        => $spentOnProj + $loansOut,
     ];
 }

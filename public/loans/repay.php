@@ -12,20 +12,23 @@ if (!$loan) {
     redirect(BASE_URL . 'public/loans/list.php');
 }
 
-// Only the owner can repay
 if ((int)$loan['member_id'] !== (int)$user['id']) {
     http_response_code(403);
     die('403 Forbidden');
 }
 
-if (!in_array($loan['status'], ['approved','disbursed','repaying'], true)) {
+// FIX: Only allow repayment on actual disbursed/repaying loans
+if (!in_array($loan['status'], ['disbursed','repaying'], true)) {
     flash('info', 'This loan is not currently repayable.');
     redirect(BASE_URL . 'public/loans/view.php?id=' . $id);
 }
 
 $repaid    = loan_repaid_total($id);
-$pending   = loan_pending_repayment_total($id);
+$pending   = loan_pending_repayment_total($id); // Needed for the fix
 $remaining = max(0, (float)$loan['total_payable'] - $repaid);
+
+// FIX: Calculate the actual maximum they can pay (Remaining minus what is already pending)
+$maxPayable = max(0, $remaining - $pending);
 
 $errors = [];
 $old = ['amount' => '', 'method' => 'easypaisa', 'reference_no' => ''];
@@ -38,8 +41,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!is_numeric($old['amount']) || (float)$old['amount'] <= 0) {
         $errors[] = 'Amount must be a positive number.';
     }
-    if ((float)$old['amount'] > $remaining + 0.001) {
-        $errors[] = 'Amount exceeds remaining balance (' . money($remaining) . ').';
+    // FIX: Use $maxPayable instead of $remaining
+    if ((float)$old['amount'] > $maxPayable + 0.001) {
+        $errors[] = 'Amount exceeds the remaining allowable balance (' . money($maxPayable) . '). You already have ' . money($pending) . ' pending verification.';
     }
     if (!in_array($old['method'], ['easypaisa','bank','cash','other'], true)) {
         $errors[] = 'Invalid payment method.';
@@ -71,7 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'amount'  => $old['amount'],
             ]);
 
-            // Flip loan status to repaying if it was approved/disbursed
             db()->prepare(
                 'UPDATE loans SET status = "repaying"
                  WHERE id = ? AND status IN ("approved","disbursed")'
@@ -95,7 +98,7 @@ require __DIR__ . '/../../includes/header.php';
   <div class="stat"><div class="label">Total Payable</div>  <div class="value"><?= money($loan['total_payable']) ?></div></div>
   <div class="stat"><div class="label">Verified Repaid</div><div class="value" style="color:var(--success);"><?= money($repaid) ?></div></div>
   <div class="stat"><div class="label">Pending</div>         <div class="value" style="color:var(--warning);"><?= money($pending) ?></div></div>
-  <div class="stat"><div class="label">Remaining</div>       <div class="value" style="color:var(--primary);"><?= money($remaining) ?></div></div>
+  <div class="stat"><div class="label">Allowable Payment</div>       <div class="value" style="color:var(--primary);"><?= money($maxPayable) ?></div></div>
 </div>
 
 <div class="card">
@@ -109,8 +112,8 @@ require __DIR__ . '/../../includes/header.php';
         <label>Amount (Rs.)</label>
         <input class="form-control" type="number" step="0.01" min="1"
                name="amount" value="<?= e($old['amount']) ?>"
-               max="<?= $remaining ?>" required>
-        <div class="form-help">Remaining: <?= money($remaining) ?></div>
+               max="<?= $maxPayable ?>" required>
+        <div class="form-help">Maximum allowable: <?= money($maxPayable) ?></div>
       </div>
       <div class="form-group">
         <label>Payment method</label>

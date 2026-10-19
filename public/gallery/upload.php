@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../includes/contributions_repo.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/media_repo.php';
 require_once __DIR__ . '/../../includes/projects_repo.php';

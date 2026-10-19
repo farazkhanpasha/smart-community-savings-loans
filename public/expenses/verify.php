@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/expenses_repo.php';
+require_once __DIR__ . '/../../includes/projects_repo.php'; // Added to check funds
 require_once __DIR__ . '/../../includes/audit.php';
 
 $user = require_role('super_admin');
@@ -24,6 +25,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($decision === 'rejected' && $note === '') {
         flash('error', 'Please provide a reason when rejecting.');
         redirect($redirect);
+    }
+
+    // FIX: Check if the project has enough funds before verifying
+    if ($decision === 'verified') {
+        $fin = project_financials((int)$expense['project_id']);
+        if ((float)$expense['amount'] > $fin['available'] + 0.001) {
+            flash('error', 'Cannot verify: Expense amount (' . money($expense['amount']) . ') exceeds project available funds (' . money($fin['available']) . ').');
+            redirect($redirect);
+        }
     }
 
     expense_verify($id, (int)$user['id'], $decision, $note ?: null);

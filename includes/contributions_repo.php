@@ -1,10 +1,6 @@
 <?php
 require_once __DIR__ . '/../config/db.php';
 
-/**
- * List contributions with optional filters.
- * Joins member + project + verifier names.
- */
 function contributions_all(array $filters = []): array
 {
     $sql = 'SELECT c.*,
@@ -34,15 +30,17 @@ function contributions_all(array $filters = []): array
     if (array_key_exists('general_only', $filters) && $filters['general_only']) {
         $sql .= ' AND c.project_id IS NULL';
     }
-    // Category Admin sees: general fund (their job? no) → specifically their projects
-    if (!empty($filters['admin_project_ids']) && is_array($filters['admin_project_ids'])) {
+    
+    // FIX: The 1=0 guard must be reachable even if the array is empty
+    if (array_key_exists('admin_project_ids', $filters) && is_array($filters['admin_project_ids'])) {
         $ids = array_map('intval', $filters['admin_project_ids']);
         if ($ids) {
             $place = implode(',', array_fill(0, count($ids), '?'));
             $sql .= " AND c.project_id IN ($place)";
             $args = array_merge($args, $ids);
         } else {
-            $sql .= ' AND 1=0'; // admin with no projects sees nothing
+            // Admin with no projects sees nothing
+            $sql .= ' AND 1=0'; 
         }
     }
 
@@ -98,9 +96,6 @@ function contribution_verify(int $id, int $adminId, string $decision, ?string $n
     return $stmt->rowCount() > 0;
 }
 
-/**
- * Stats for a member or admin dashboard.
- */
 function contributions_pending_count(?array $projectIds = null): int
 {
     $sql = 'SELECT COUNT(*) FROM contributions WHERE status = "pending"';
@@ -117,9 +112,6 @@ function contributions_pending_count(?array $projectIds = null): int
     return (int)$stmt->fetchColumn();
 }
 
-/**
- * Project IDs assigned to a Category Admin.
- */
 function admin_project_ids(int $adminId): array
 {
     $stmt = db()->prepare('SELECT id FROM projects WHERE category_admin_id = ?');
@@ -127,7 +119,6 @@ function admin_project_ids(int $adminId): array
     return array_map('intval', array_column($stmt->fetchAll(), 'id'));
 }
 
-/** My (member's) contribution totals. */
 function member_contribution_totals(int $memberId): array
 {
     $pdo = db();

@@ -13,11 +13,8 @@ function auth_login(string $email, string $password): array
     $stmt->execute([$email]);
     $user = $stmt->fetch();
 
-    if (!$user) {
-        return ['ok' => false, 'error' => 'No account found with that email.'];
-    }
-    if (!password_verify($password, $user['password_hash'])) {
-        return ['ok' => false, 'error' => 'Incorrect password.'];
+        if (!$user || !password_verify($password, $user['password_hash'])) {
+        return ['ok' => false, 'error' => 'Invalid email or password.'];
     }
         // Email verification check
     if ((int)$user['email_verified'] !== 1) {
