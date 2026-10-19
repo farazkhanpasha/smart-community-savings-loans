@@ -14,6 +14,8 @@ if (!in_array($user['role'], ['member', 'category_admin', 'super_admin'], true))
 $presetProjectId = (int)input('project_id', 0);
 $projects = projects_all();
 // Filter out cancelled/completed projects from the dropdown
+verify_csrf();
+
 $projects = array_filter($projects, fn($p) => in_array($p['status'], ['open','ongoing'], true));
 
 $errors = [];

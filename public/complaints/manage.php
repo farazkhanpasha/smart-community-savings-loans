@@ -6,6 +6,8 @@ require_once __DIR__ . '/../../includes/audit.php';
 $user = require_role('super_admin');
 
 // Reply
+verify_csrf();
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && input('action') === 'reply') {
     $id    = (int)input('id', 0);
     $reply = trim(input('reply', ''));

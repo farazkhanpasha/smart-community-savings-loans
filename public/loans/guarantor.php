@@ -3,6 +3,8 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/loans_repo.php';
 require_once __DIR__ . '/../../includes/audit.php';
 
+verify_csrf();
+
 $user = require_login();
 
 $rowId = (int)input('id', 0);

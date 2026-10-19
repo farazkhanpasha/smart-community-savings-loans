@@ -9,6 +9,8 @@ if (current_user()) {
 $errors = [];
 $old = ['full_name' => '', 'email' => '', 'phone' => ''];
 
+
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['full_name'] = input('full_name', '');
     $old['email']     = input('email', '');

@@ -14,6 +14,7 @@ $password = '';
 $passwordConfirm = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
     $password        = input('password', '');
     $passwordConfirm = input('password_confirm', '');
 

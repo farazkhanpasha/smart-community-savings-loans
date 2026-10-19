@@ -17,6 +17,8 @@ if ($user['role'] === 'category_admin') {
 }
 
 $errors = [];
+verify_csrf();
+
 $old = ['project_id' => '', 'title' => '', 'description' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

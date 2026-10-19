@@ -5,6 +5,8 @@ require_once __DIR__ . '/../includes/notifications_repo.php';
 $user = require_login();
 
 // Mark single as read
+verify_csrf();
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (input('action') === 'mark_all') {
         notifications_mark_all_read((int)$user['id']);

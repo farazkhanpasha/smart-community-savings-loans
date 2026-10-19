@@ -6,6 +6,8 @@ require_once __DIR__ . '/../../includes/audit.php';
 $user = require_role('super_admin');
 
 // Handle disburse POST (from manage.php quick action)
+verify_csrf();
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && input('decision') === 'disburse') {
     $id = (int)input('id', 0);
     $loanRow = loan_find($id);

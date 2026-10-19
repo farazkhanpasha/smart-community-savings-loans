@@ -11,26 +11,37 @@ $pageTitle = $pageTitle ?? APP_NAME;
 ?><!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e($pageTitle) ?> — <?= e(APP_NAME) ?></title>
-<link rel="stylesheet" href="<?= e(ASSETS_URL) ?>css/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="<?= csrf_token() ?>">
+  <title><?= e($pageTitle) ?> — <?= e(APP_NAME) ?></title>
+  <link rel="stylesheet" href="<?= e(ASSETS_URL) ?>css/style.css">
 </head>
 <body>
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const token = document.querySelector('meta[name="csrf-token"]').content;
+    document.querySelectorAll('form[method="POST"], form[method="post"]').forEach(form => {
+      if (!form.querySelector('input[name="csrf_token"]')) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'csrf_token';
+        input.value = token;
+        form.appendChild(input);
+      }
+    });
+  });
+</script>
+
 <header class="app-header">
   <div class="container nav">
-
-    <?php $__brandHref = $__user
-        ? BASE_URL . 'public/dashboard.php'
-        : BASE_URL . 'public/landing.php'; ?>
+    <?php $__brandHref = $__user ? BASE_URL . 'public/dashboard.php' : BASE_URL . 'public/landing.php'; ?>
     <a class="brand" href="<?= e($__brandHref) ?>">
       <span class="brand-dot"></span> Smart Community
     </a>
 
     <?php if ($__user): ?>
       <nav class="nav-links">
-
-        <!-- ========== Community ========== -->
         <div class="nav-dropdown">
           <button class="nav-drop-btn" type="button">Community ▾</button>
           <div class="nav-drop-menu">
@@ -40,35 +51,31 @@ $pageTitle = $pageTitle ?? APP_NAME;
           </div>
         </div>
 
-        <!-- ========== Finance (role-aware) ========== -->
         <div class="nav-dropdown">
           <button class="nav-drop-btn" type="button">Finance ▾</button>
           <div class="nav-drop-menu">
             <a href="<?= e(BASE_URL) ?>public/funds.php">Central Fund</a>
-
             <?php if ($__user['role'] === 'member'): ?>
               <a href="<?= e(BASE_URL) ?>public/contributions/add.php">Make Contribution</a>
               <a href="<?= e(BASE_URL) ?>public/contributions/list.php">My Contributions</a>
               <hr>
               <a href="<?= e(BASE_URL) ?>public/loans/apply.php">Apply for Loan</a>
               <a href="<?= e(BASE_URL) ?>public/loans/list.php">My Loans</a>
-                <hr>
-  <a href="<?= e(BASE_URL) ?>public/complaints/new.php">Submit Complaint</a>
-  <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
-
+              <hr>
+              <a href="<?= e(BASE_URL) ?>public/complaints/new.php">Submit Complaint</a>
+              <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
             <?php elseif ($__user['role'] === 'category_admin'): ?>
               <a href="<?= e(BASE_URL) ?>public/contributions/verify.php">Verify Contributions</a>
               <a href="<?= e(BASE_URL) ?>public/contributions/history.php">Contribution History</a>
-  <hr>
-  <a href="<?= e(BASE_URL) ?>public/expenses/add.php">Submit Expense</a>
-  <a href="<?= e(BASE_URL) ?>public/expenses/list.php">My Expenses</a>
-  <hr>
-  <a href="<?= e(BASE_URL) ?>public/loans/apply.php">Apply for Loan</a>
-  <a href="<?= e(BASE_URL) ?>public/loans/list.php">My Loans & Guarantor Requests</a>
-    <hr>
-  <a href="<?= e(BASE_URL) ?>public/complaints/new.php">Submit Complaint</a>
-  <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
-
+              <hr>
+              <a href="<?= e(BASE_URL) ?>public/expenses/add.php">Submit Expense</a>
+              <a href="<?= e(BASE_URL) ?>public/expenses/list.php">My Expenses</a>
+              <hr>
+              <a href="<?= e(BASE_URL) ?>public/loans/apply.php">Apply for Loan</a>
+              <a href="<?= e(BASE_URL) ?>public/loans/list.php">My Loans & Guarantor Requests</a>
+              <hr>
+              <a href="<?= e(BASE_URL) ?>public/complaints/new.php">Submit Complaint</a>
+              <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
             <?php elseif ($__user['role'] === 'super_admin'): ?>
               <a href="<?= e(BASE_URL) ?>public/contributions/verify.php">Verify Contributions</a>
               <a href="<?= e(BASE_URL) ?>public/contributions/manage.php">All Contributions</a>
@@ -81,7 +88,6 @@ $pageTitle = $pageTitle ?? APP_NAME;
           </div>
         </div>
 
-        <!-- ========== Participation ========== -->
         <div class="nav-dropdown">
           <button class="nav-drop-btn" type="button">Participation ▾</button>
           <div class="nav-drop-menu">
@@ -90,7 +96,6 @@ $pageTitle = $pageTitle ?? APP_NAME;
           </div>
         </div>
 
-        <!-- ========== Admin (super_admin only) ========== -->
         <?php if ($__user['role'] === 'super_admin'): ?>
           <div class="nav-dropdown">
             <button class="nav-drop-btn" type="button">Admin ▾</button>
@@ -100,15 +105,13 @@ $pageTitle = $pageTitle ?? APP_NAME;
               <hr>
               <a href="<?= e(BASE_URL) ?>public/loans/manage.php">Manage Loans</a>
               <a href="<?= e(BASE_URL) ?>public/loans/verify_repayments.php">Verify Repayments</a>
+              <a href="<?= e(BASE_URL) ?>public/complaints/manage.php">Manage Complaints</a>
               <hr>
-              <a href="<?= e(BASE_URL) ?>public/complaints/manage.php">Complaints</a>
-              
               <a href="<?= e(BASE_URL) ?>public/audit/list.php">Audit Log</a>
             </div>
           </div>
         <?php endif; ?>
 
-        <!-- ========== Notifications (bell) ========== -->
         <a href="<?= e(BASE_URL) ?>public/notifications.php" class="nav-bell" title="Notifications">
           🔔
           <?php if ($__unread > 0): ?>
@@ -116,7 +119,6 @@ $pageTitle = $pageTitle ?? APP_NAME;
           <?php endif; ?>
         </a>
 
-        <!-- ========== User dropdown ========== -->
         <div class="nav-dropdown">
           <button class="nav-drop-btn nav-user-btn" type="button">
             <span class="pill"><?= e($__user['full_name']) ?> · <?= e($__user['role']) ?></span>
@@ -127,9 +129,7 @@ $pageTitle = $pageTitle ?? APP_NAME;
             <a href="<?= e(BASE_URL) ?>public/logout.php">🚪 Logout</a>
           </div>
         </div>
-
       </nav>
-
     <?php else: ?>
       <nav class="nav-links">
         <a href="<?= e(BASE_URL) ?>public/login.php">Sign In</a>

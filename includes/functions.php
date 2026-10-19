@@ -228,3 +228,19 @@ function handle_media_upload(array $file, string $subfolder): array
     }
     return [$subdir . '/' . $filename, $type];
 }
+function csrf_token(): string {
+    start_session();
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function verify_csrf(): void {
+    start_session();
+    $token = $_POST['csrf_token'] ?? '';
+    if (!$token || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+        http_response_code(403);
+        die('403 Forbidden: CSRF token validation failed. Please go back and try again.');
+    }
+}

@@ -14,9 +14,12 @@ $guarantors = eligible_guarantors((int)$user['id']);
 $errors = [];
 $old = [
     'amount'        => '',
+
+
     'reason'        => '',
     'guarantor_ids' => [],
 ];
+verify_csrf();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($hasActive) {

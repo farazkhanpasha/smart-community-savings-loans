@@ -182,6 +182,11 @@ function loan_evaluate(int $loanId, int $adminId, string $decision,
     $loan = loan_find($loanId);
     if (!$loan) return false;
 
+    // Enforce valid state transitions
+    if ($decision === 'disbursed' && $loan['status'] !== 'approved') {
+        return false;
+    }
+
     if ($decision === 'rejected') {
         $stmt = db()->prepare(
             'UPDATE loans
@@ -205,6 +210,13 @@ function loan_evaluate(int $loanId, int $adminId, string $decision,
         );
         $stmt->execute([$adminId, $interest, $total, $loanId]);
     } elseif ($decision === 'disbursed') {
+        // FIX: Re-check lendable funds right before disbursing
+        require_once __DIR__ . '/allocations_repo.php';
+        $lendable = loans_lendable_amount();
+        if ($amount > $lendable + 0.001) {
+            return false; // Not enough funds anymore
+        }
+
         $stmt = db()->prepare(
             'UPDATE loans
              SET status = "repaying", approved_by = ?, approved_at = NOW(),
