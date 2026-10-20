@@ -256,6 +256,68 @@ function loan_evaluate(int $loanId, int $adminId, string $decision,
     }
 }
 
+/**
+ * Create a pending repayment while holding the loan row lock. The verified and
+ * pending totals are recalculated inside the transaction, so simultaneous
+ * submissions cannot collectively exceed the remaining payable amount.
+ */
+function loan_create_repayment(int $loanId, int $memberId, float $amount, string $method,
+                               ?string $referenceNo, string $proofImage): int
+{
+    if (!is_finite($amount) || $amount <= 0) {
+        throw new InvalidArgumentException('Repayment amount must be positive.');
+    }
+    if (!in_array($method, ['easypaisa', 'bank', 'cash', 'other'], true)) {
+        throw new InvalidArgumentException('Invalid payment method.');
+    }
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('SELECT member_id, total_payable, status FROM loans WHERE id = ? FOR UPDATE');
+        $stmt->execute([$loanId]);
+        $loan = $stmt->fetch();
+        if (!$loan || (int)$loan['member_id'] !== $memberId) {
+            throw new RuntimeException('Loan not found or access denied.');
+        }
+        if (!in_array($loan['status'], ['disbursed', 'repaying'], true)) {
+            throw new RuntimeException('This loan is not currently accepting repayments.');
+        }
+
+        $stmt = $pdo->prepare(
+            'SELECT COALESCE(SUM(amount), 0) FROM loan_repayments
+             WHERE loan_id = ? AND status IN ("verified", "pending")'
+        );
+        $stmt->execute([$loanId]);
+        $committedAndPending = (float)$stmt->fetchColumn();
+        $remaining = max(0, (float)$loan['total_payable'] - $committedAndPending);
+        if ($amount > $remaining + 0.001) {
+            throw new RuntimeException(
+                'Amount exceeds the remaining allowable balance (' . number_format($remaining, 2) .
+                '), including repayments already awaiting verification.'
+            );
+        }
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO loan_repayments
+               (loan_id, amount, method, reference_no, proof_image, status)
+             VALUES (?, ?, ?, ?, ?, "pending")'
+        );
+        $stmt->execute([$loanId, $amount, $method, $referenceNo ?: null, $proofImage]);
+        $repaymentId = (int)$pdo->lastInsertId();
+
+        $pdo->prepare(
+            'UPDATE loans SET status = "repaying" WHERE id = ? AND status IN ("disbursed", "repaying")'
+        )->execute([$loanId]);
+
+        $pdo->commit();
+        return $repaymentId;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
 /** Verify/reject one repayment safely and prevent verified totals exceeding the loan payable. */
 function loan_process_repayment(int $repaymentId, string $decision, int $adminId, ?string $note = null): array
 {

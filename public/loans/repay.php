@@ -56,29 +56,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $stored = handle_upload($_FILES['proof'], 'repayments');
 
-            $stmt = db()->prepare(
-                'INSERT INTO loan_repayments
-                   (loan_id, amount, method, reference_no, proof_image, status)
-                 VALUES (?, ?, ?, ?, ?, "pending")'
-            );
-            $stmt->execute([
+            $repayId = loan_create_repayment(
                 $id,
+                (int)$user['id'],
                 (float)$old['amount'],
                 $old['method'],
                 $old['reference_no'] ?: null,
-                $stored,
-            ]);
-            $repayId = (int)db()->lastInsertId();
+                $stored
+            );
 
             audit('loan.repayment.create', 'loan_repayment', $repayId, [
                 'loan_id' => $id,
                 'amount'  => $old['amount'],
             ]);
-
-            db()->prepare(
-                'UPDATE loans SET status = "repaying"
-                 WHERE id = ? AND status IN ("approved","disbursed")'
-            )->execute([$id]);
 
             flash('success', 'Repayment submitted. Super Admin will verify it.');
             redirect(BASE_URL . 'public/loans/view.php?id=' . $id);

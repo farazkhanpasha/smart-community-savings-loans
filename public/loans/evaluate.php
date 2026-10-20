@@ -9,10 +9,15 @@ $user = require_role('super_admin');
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && input('decision') === 'disburse') {
     $id = (int)input('id', 0);
     $loanRow = loan_find($id);
+    if (!$loanRow) {
+        flash('error', 'Loan not found.');
+        redirect(BASE_URL . 'public/loans/manage.php');
+    }
+
     $ok = loan_evaluate($id, (int)$user['id'], 'disbursed',
         (float)$loanRow['interest_percent']);
-    audit('loan.disburse', 'loan', $id);
     if ($ok) {
+        audit('loan.disburse', 'loan', $id);
         require_once __DIR__ . '/../../includes/notifications_repo.php';
         notify(
             (int)$loanRow['member_id'],

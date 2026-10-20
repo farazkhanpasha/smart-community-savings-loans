@@ -27,19 +27,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($redirect);
     }
 
-    // FIX: Check if the project has enough funds before verifying
-    if ($decision === 'verified') {
-        $fin = project_financials((int)$expense['project_id']);
-        if ((float)$expense['amount'] > $fin['available'] + 0.001) {
-            flash('error', 'Cannot verify: Expense amount (' . money($expense['amount']) . ') exceeds project available funds (' . money($fin['available']) . ').');
+    try {
+        $processed = expense_verify($id, (int)$user['id'], $decision, $note ?: null);
+        if (!$processed) {
+            flash('error', 'Expense could not be processed. It may already have been handled.');
             redirect($redirect);
         }
+        audit('expense.' . $decision, 'expense', $id, ['note' => $note]);
+        flash('success', 'Expense ' . $decision . '.');
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
     }
-
-    expense_verify($id, (int)$user['id'], $decision, $note ?: null);
-    audit('expense.' . $decision, 'expense', $id, ['note' => $note]);
-
-    flash('success', 'Expense ' . $decision . '.');
     redirect($redirect);
 }
 

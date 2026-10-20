@@ -80,15 +80,66 @@ function expense_find(int $id): ?array
 
 function expense_verify(int $id, int $adminId, string $decision, ?string $note = null): bool
 {
-    if (!in_array($decision, ['verified','rejected'], true)) return false;
+    if (!in_array($decision, ['verified', 'rejected'], true)) return false;
 
-    $stmt = db()->prepare(
-        'UPDATE expenses
-         SET status = ?, verified_by = ?, verified_at = NOW(), rejection_note = ?
-         WHERE id = ? AND status = "pending"'
-    );
-    $stmt->execute([$decision, $adminId, $note, $id]);
-    return $stmt->rowCount() > 0;
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        // Find the project, then lock its row. Surplus transfers and settlement use
+        // this same project-row lock, so they cannot race this expense verification.
+        $stmt = $pdo->prepare('SELECT project_id FROM expenses WHERE id = ?');
+        $stmt->execute([$id]);
+        $projectId = $stmt->fetchColumn();
+        if ($projectId === false) {
+            throw new RuntimeException('Expense not found.');
+        }
+
+        $stmt = $pdo->prepare('SELECT id, status FROM projects WHERE id = ? FOR UPDATE');
+        $stmt->execute([(int)$projectId]);
+        $project = $stmt->fetch();
+        if (!$project) {
+            throw new RuntimeException('Project not found.');
+        }
+        if (!in_array($project['status'], ['open', 'ongoing'], true)) {
+            throw new RuntimeException('Expenses can only be verified for open or ongoing projects.');
+        }
+
+        // Re-read the expense after acquiring the project lock. This also prevents
+        // two admins from processing the same pending expense twice.
+        $stmt = $pdo->prepare('SELECT * FROM expenses WHERE id = ? FOR UPDATE');
+        $stmt->execute([$id]);
+        $expense = $stmt->fetch();
+        if (!$expense || $expense['status'] !== 'pending') {
+            throw new RuntimeException('Expense not found or already processed.');
+        }
+
+        if ($decision === 'verified') {
+            require_once __DIR__ . '/projects_repo.php';
+            $financials = project_financials((int)$expense['project_id']);
+            if ((float)$expense['amount'] > (float)$financials['available'] + 0.001) {
+                throw new RuntimeException(
+                    'Cannot verify: expense amount (' . number_format((float)$expense['amount'], 2) .
+                    ') exceeds project available funds (' . number_format((float)$financials['available'], 2) . ').'
+                );
+            }
+        }
+
+        $stmt = $pdo->prepare(
+            'UPDATE expenses
+             SET status = ?, verified_by = ?, verified_at = NOW(), rejection_note = ?
+             WHERE id = ? AND status = "pending"'
+        );
+        $stmt->execute([$decision, $adminId, $note, $id]);
+        if ($stmt->rowCount() !== 1) {
+            throw new RuntimeException('Expense was already processed.');
+        }
+
+        $pdo->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
 }
 
 function expenses_pending_count(?array $projectIds = null): int
