@@ -21,22 +21,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($amount <= 0 || $amount > $pos['available'] + 0.001) {
         flash('error', 'Invalid amount. Available surplus: ' . money($pos['available']));
     } else {
-        $id = surplus_transfer($projectId, $amount, (int)$user['id'], $note ?: null);
-        audit('project.surplus_transfer', 'project', $projectId, [
-            'amount' => $amount, 'note' => $note,
-        ]);
+        try {
+            $id = surplus_transfer($projectId, $amount, (int)$user['id'], $note ?: null);
+            audit('project.surplus_transfer', 'project', $projectId, [
+                'amount' => $amount, 'note' => $note,
+            ]);
 
-        require_once __DIR__ . '/../../includes/notifications_repo.php';
-        if ($project['category_admin_id']) {
-            notify(
-                (int)$project['category_admin_id'],
-                'Surplus transferred from your project',
-                money($amount) . ' surplus from "' . $project['title'] . '" moved to Central Fund.',
-                BASE_URL . 'public/projects/view.php?id=' . $projectId
-            );
+            require_once __DIR__ . '/../../includes/notifications_repo.php';
+            if ($project['category_admin_id']) {
+                notify(
+                    (int)$project['category_admin_id'],
+                    'Surplus transferred from your project',
+                    money($amount) . ' surplus from "' . $project['title'] . '" moved to Central Fund.',
+                    BASE_URL . 'public/projects/view.php?id=' . $projectId
+                );
+            }
+            flash('success', money($amount) . ' surplus transferred to Central Fund.');
+        } catch (Throwable $e) {
+            flash('error', $e->getMessage());
         }
-
-        flash('success', money($amount) . ' surplus transferred to Central Fund.');
     }
     redirect(BASE_URL . 'public/projects/view.php?id=' . $projectId);
 }

@@ -31,16 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Notify all Super Admins
         require_once __DIR__ . '/../../includes/notifications_repo.php';
-        $supers = db()->prepare('SELECT id FROM users WHERE role = "super_admin" AND status = "active"');
-        $supers->execute();
-        foreach ($supers->fetchAll() as $s) {
-            notify(
-                (int)$s['id'],
-                'New complaint submitted',
-                $user['full_name'] . ': ' . $old['subject'],
-                BASE_URL . 'public/complaints/manage.php'
-            );
-        }
+        notify_role(
+            'super_admin',
+            'New complaint submitted',
+            $user['full_name'] . ': ' . $old['subject'],
+            BASE_URL . 'public/complaints/manage.php'
+        );
 
         flash('success', 'Your complaint has been submitted. You will be notified when an admin replies.');
         redirect(BASE_URL . 'public/complaints/my.php');

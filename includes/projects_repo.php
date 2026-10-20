@@ -133,6 +133,12 @@ function surplus_transferred_total(): float
 function project_surplus_position(int $projectId): array
 {
     $pdo = db();
+    $stmt = $pdo->prepare('SELECT target_amount FROM projects WHERE id = ?');
+    $stmt->execute([$projectId]);
+    $project = $stmt->fetch();
+    if (!$project) {
+        throw new RuntimeException('Project not found.');
+    }
 
     $stmt = $pdo->prepare(
         'SELECT COALESCE(SUM(amount),0) FROM contributions
@@ -141,74 +147,115 @@ function project_surplus_position(int $projectId): array
     $stmt->execute([$projectId]);
     $raised = (float)$stmt->fetchColumn();
 
-    $stmt = $pdo->prepare('SELECT target_amount FROM projects WHERE id = ?');
-    $stmt->execute([$projectId]);
-    $target = (float)$stmt->fetchColumn();
-
     $stmt = $pdo->prepare(
         'SELECT COALESCE(SUM(amount),0) FROM project_surplus WHERE project_id = ?'
     );
     $stmt->execute([$projectId]);
     $transferred = (float)$stmt->fetchColumn();
 
-    $totalSurplus = max(0, $raised - $target);
-    $available    = max(0, $totalSurplus - $transferred);
+    // A target-based surplus is only a ceiling. Actual available project cash is the hard limit.
+    $financials = project_financials($projectId);
+    $targetSurplus = max(0, $raised - (float)$project['target_amount'] - $transferred);
+    $available = min($targetSurplus, max(0, (float)$financials['available']));
 
     return [
-        'raised'      => $raised,
-        'target'      => $target,
-        'total_surplus' => $totalSurplus,
+        'raised' => $raised,
+        'target' => (float)$project['target_amount'],
+        'total_surplus' => max(0, $raised - (float)$project['target_amount']),
         'transferred' => $transferred,
-        'available'   => $available,
+        'available' => $available,
+        'project_available' => max(0, (float)$financials['available']),
     ];
 }
 
 function surplus_transfer(int $projectId, float $amount, int $userId, ?string $note = null): int
 {
-    $stmt = db()->prepare(
-        'INSERT INTO project_surplus (project_id, amount, note, recorded_by)
-         VALUES (?, ?, ?, ?)'
-    );
-    $stmt->execute([$projectId, $amount, $note, $userId]);
-    return (int)db()->lastInsertId();
+    if (!is_finite($amount) || $amount <= 0) {
+        throw new InvalidArgumentException('Surplus transfer amount must be positive.');
+    }
+
+    $pdo = db();
+    $started = !$pdo->inTransaction();
+    if ($started) $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('SELECT status FROM projects WHERE id = ? FOR UPDATE');
+        $stmt->execute([$projectId]);
+        $project = $stmt->fetch();
+        if (!$project) throw new RuntimeException('Project not found.');
+        if (!in_array($project['status'], ['open', 'ongoing'], true)) {
+            throw new RuntimeException('Surplus can only be transferred from an open or ongoing project.');
+        }
+
+        $position = project_surplus_position($projectId);
+        if ($amount > $position['available'] + 0.001) {
+            throw new RuntimeException('Transfer exceeds the available project surplus.');
+        }
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO project_surplus (project_id, amount, note, recorded_by)
+             VALUES (?, ?, ?, ?)'
+        );
+        $stmt->execute([$projectId, $amount, $note, $userId]);
+        $id = (int)$pdo->lastInsertId();
+        if ($started) $pdo->commit();
+        return $id;
+    } catch (Throwable $e) {
+        if ($started && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
 }
 
 function project_settle(int $projectId, int $adminId, string $note = ''): array
 {
     $pdo = db();
-    $fin = project_financials($projectId);
-    $surplusPos = project_surplus_position($projectId);
-    
-    $leftover = $fin['available'];
-    if ($leftover <= 0) {
-        $stmt = $pdo->prepare('UPDATE projects SET status = "completed" WHERE id = ?');
-        $stmt->execute([$projectId]);
-        return ['surplus' => 0, 'allocation_returned' => 0];
-    }
-
     $pdo->beginTransaction();
     try {
-        $surplusToReturn = $surplusPos['available'];
-        if ($surplusToReturn > 0) {
-            surplus_transfer($projectId, $surplusToReturn, $adminId, 'Project Settlement: ' . $note);
-        }
-
-        $remainingToReturn = $leftover - $surplusToReturn;
-        if ($remainingToReturn > 0) {
-            require_once __DIR__ . '/allocations_repo.php';
-            allocation_create($projectId, -$remainingToReturn, 'Project Settlement Return: ' . $note, $adminId);
-        }
-
-        $stmt = $pdo->prepare('UPDATE projects SET status = "completed" WHERE id = ?');
+        // Lock the project row so concurrent settlement/transfer attempts serialize.
+        $stmt = $pdo->prepare('SELECT status FROM projects WHERE id = ? FOR UPDATE');
         $stmt->execute([$projectId]);
+        $project = $stmt->fetch();
+        if (!$project) throw new RuntimeException('Project not found.');
+        if ($project['status'] === 'completed') {
+            throw new RuntimeException('Project has already been settled.');
+        }
+        if ($project['status'] === 'cancelled') {
+            throw new RuntimeException('Cancelled projects cannot be settled.');
+        }
+
+        // Recalculate only after acquiring the lock; do not trust page-load totals.
+        $fin = project_financials($projectId);
+        if ((float)$fin['available'] < -0.001) {
+            throw new RuntimeException('Project balance is negative. Reconcile its financial records before settlement.');
+        }
+        $leftover = max(0, (float)$fin['available']);
+        $surplusPos = project_surplus_position($projectId);
+        $surplusToReturn = min($leftover, max(0, (float)$surplusPos['available']));
+        $remainingToReturn = max(0, $leftover - $surplusToReturn);
+
+        if ($surplusToReturn > 0) {
+            $stmt = $pdo->prepare(
+                'INSERT INTO project_surplus (project_id, amount, note, recorded_by)
+                 VALUES (?, ?, ?, ?)'
+            );
+            $stmt->execute([$projectId, $surplusToReturn, 'Project Settlement: ' . $note, $adminId]);
+        }
+        if ($remainingToReturn > 0) {
+            // Negative allocation is the existing ledger convention for unused allocation returned centrally.
+            $stmt = $pdo->prepare(
+                'INSERT INTO allocations (project_id, amount, note, allocated_by)
+                 VALUES (?, ?, ?, ?)'
+            );
+            $stmt->execute([$projectId, -$remainingToReturn, 'Project Settlement Return: ' . $note, $adminId]);
+        }
+
+        $stmt = $pdo->prepare('UPDATE projects SET status = "completed" WHERE id = ? AND status <> "completed"');
+        $stmt->execute([$projectId]);
+        if ($stmt->rowCount() !== 1) throw new RuntimeException('Project settlement could not be completed.');
 
         $pdo->commit();
-        return [
-            'surplus' => $surplusToReturn,
-            'allocation_returned' => $remainingToReturn
-        ];
-    } catch (Exception $e) {
-        $pdo->rollBack();
+        return ['surplus' => $surplusToReturn, 'allocation_returned' => $remainingToReturn];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
 }

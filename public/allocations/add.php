@@ -44,28 +44,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   . 'Please wait for more contributions to be verified.';
     }
 
-       if (!$errors) {
-        $id = allocation_create($old['project_id'], $amount, $old['note'], (int)$user['id']);
-        audit('allocation.create', 'allocation', $id, [
-            'project_id' => $old['project_id'],
-            'amount'     => $amount,
-        ]);
+    if (!$errors) {
+        try {
+            $id = allocation_create($old['project_id'], $amount, $old['note'], (int)$user['id']);
+            audit('allocation.create', 'allocation', $id, [
+                'project_id' => $old['project_id'],
+                'amount'     => $amount,
+            ]);
 
-        // Notify the Category Admin of the project
-        $proj = projects_find((int)$old['project_id']);
-        if ($proj && $proj['category_admin_id']) {
-            require_once __DIR__ . '/../../includes/notifications_repo.php';
-            notify(
-                (int)$proj['category_admin_id'],
-                'Funds allocated to your project',
-                money($amount) . ' has been allocated to "' . $proj['title'] . '".' .
-                ($old['note'] ? ' Note: ' . $old['note'] : ''),
-                BASE_URL . 'public/projects/view.php?id=' . (int)$old['project_id']
-            );
+            $proj = projects_find((int)$old['project_id']);
+            if ($proj && $proj['category_admin_id']) {
+                require_once __DIR__ . '/../../includes/notifications_repo.php';
+                notify(
+                    (int)$proj['category_admin_id'],
+                    'Funds allocated to your project',
+                    money($amount) . ' has been allocated to "' . $proj['title'] . '".' .
+                    ($old['note'] ? ' Note: ' . $old['note'] : ''),
+                    BASE_URL . 'public/projects/view.php?id=' . (int)$old['project_id']
+                );
+            }
+            flash('success', 'Allocated ' . money($amount) . ' to project.');
+            redirect(BASE_URL . 'public/projects/view.php?id=' . $old['project_id']);
+        } catch (Throwable $e) {
+            $errors[] = $e->getMessage();
+            $position = central_fund_position();
         }
-
-        flash('success', 'Allocated ' . money($amount) . ' to project.');
-        redirect(BASE_URL . 'public/projects/view.php?id=' . $old['project_id']);
     }
 }
 

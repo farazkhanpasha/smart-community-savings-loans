@@ -28,6 +28,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'Welcome to the community!',
             'Your account has been created. Please verify your email and wait for admin approval.'
         );
+        notify_role(
+            'super_admin',
+            'New user registration',
+            $old['full_name'] . ' (' . $old['email'] . ') registered and is awaiting email verification/admin approval.',
+            BASE_URL . 'public/users/list.php'
+        );
         start_session();
         $_SESSION['pending_otp_user_id'] = (int)$result['id'];
         flash('info', 'We have sent a 6-digit code. Please verify your email.');

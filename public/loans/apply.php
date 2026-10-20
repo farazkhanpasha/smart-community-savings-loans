@@ -86,6 +86,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
                 require_once __DIR__ . '/../../includes/notifications_repo.php';
+        notify_role(
+            'super_admin',
+            'New loan application',
+            $user['full_name'] . ' submitted a loan application for ' . money((float)$old['amount']) . '. Review it after guarantor responses.',
+            BASE_URL . 'public/loans/manage.php'
+        );
+
         foreach ($old['guarantor_ids'] as $gid) {
             loan_add_guarantor($loanId, (int)$gid);
         }

@@ -6,7 +6,9 @@ function contributions_all(array $filters = []): array
     $sql = 'SELECT c.*,
                    u.full_name  AS member_name,
                    u.email      AS member_email,
+                   u.role       AS member_role,
                    p.title      AS project_title,
+                   p.category_admin_id AS project_admin_id,
                    v.full_name  AS verifier_name
             FROM contributions c
             JOIN users u      ON u.id = c.member_id
@@ -54,7 +56,8 @@ function contributions_all(array $filters = []): array
 function contribution_find(int $id): ?array
 {
     $stmt = db()->prepare(
-        'SELECT c.*, u.full_name AS member_name, p.title AS project_title
+        'SELECT c.*, u.full_name AS member_name, u.role AS member_role,
+                p.title AS project_title, p.category_admin_id AS project_admin_id
          FROM contributions c
          JOIN users u ON u.id = c.member_id
          LEFT JOIN projects p ON p.id = c.project_id

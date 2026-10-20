@@ -8,9 +8,20 @@ $user = require_role(['super_admin', 'category_admin']);
 if ($user['role'] === 'category_admin') {
     $projectIds = admin_project_ids((int)$user['id']);
     $pending    = contributions_all(['status' => 'pending', 'admin_project_ids' => $projectIds]);
+    $pending = array_values(array_filter($pending, static fn(array $c): bool =>
+        (int)$c['member_id'] !== (int)$user['id']
+    ));
 } else {
-    // Super Admin sees ALL pending (project + general)
-    $pending = contributions_all(['status' => 'pending']);
+    // Super Admin handles general-fund contributions and the assigned Category Admin's
+    // own contribution to their project. Ordinary member project contributions stay
+    // with that project's Category Admin.
+    $allPending = contributions_all(['status' => 'pending']);
+    $pending = array_values(array_filter($allPending, static function (array $c) use ($user): bool {
+        if ((int)$c['member_id'] === (int)$user['id']) return false;
+        if ($c['project_id'] === null) return true; // General/Central Fund
+        return ($c['member_role'] ?? '') === 'category_admin'
+            && (int)$c['member_id'] === (int)($c['project_admin_id'] ?? 0);
+    }));
 }
 
 // Handle verify / reject
@@ -30,18 +41,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($user['role'] === 'category_admin') {
         $myIds = admin_project_ids((int)$user['id']);
         if (!$contrib['project_id'] || !in_array((int)$contrib['project_id'], $myIds, true)) {
-            flash('error', 'You can only verify contributions for your own projects.');
+            flash('error', 'You can only verify contributions for your assigned projects.');
+            redirect($redirect);
+        }
+    } else {
+        // Super Admin may verify general-fund contributions, plus the assigned
+        // Category Admin's own contribution to that project. Other project
+        // contributions remain the assigned Category Admin's responsibility.
+        $isGeneralFund = $contrib['project_id'] === null;
+        $isAssignedAdminOwnContribution =
+            ($contrib['member_role'] ?? '') === 'category_admin'
+            && (int)$contrib['member_id'] === (int)($contrib['project_admin_id'] ?? 0);
+        if (!$isGeneralFund && !$isAssignedAdminOwnContribution) {
+            flash('error', 'Project contributions must be verified by the assigned Category Admin, except that the Super Admin can verify that Category Admin’s own contribution.');
             redirect($redirect);
         }
     }
 
-        // NO ONE can verify their own contribution
+    // NO ONE can verify their own contribution
     if ((int)$contrib['member_id'] === (int)$user['id']) {
         flash('error', 'You cannot verify your own contribution.');
         redirect($redirect);
     }
 
-   
     if (!in_array($decision, ['verified','rejected'], true)) {
         flash('error', 'Invalid decision.');
         redirect($redirect);
@@ -51,7 +73,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($redirect);
     }
 
-       contribution_verify($id, (int)$user['id'], $decision, $note ?: null);
+    if (!contribution_verify($id, (int)$user['id'], $decision, $note ?: null)) {
+        flash('error', 'This contribution has already been processed. Refresh the page and try again.');
+        redirect($redirect);
+    }
     audit('contribution.' . $decision, 'contribution', $id, ['note' => $note]);
 
     require_once __DIR__ . '/../../includes/notifications_repo.php';
@@ -83,8 +108,8 @@ require __DIR__ . '/../../includes/header.php';
 <h1>Contributions to Verify</h1>
 <p style="color:var(--text-dim);">
   <?= $user['role'] === 'super_admin'
-      ? 'Showing all pending contributions. Project contributions should be verified by their Category Admin.'
-      : 'Showing pending contributions for your assigned projects.' ?>
+      ? 'Showing pending general-fund contributions and assigned Category Admins’ own contributions to their projects. Other project contributions stay with the assigned Category Admin.'
+      : 'Showing pending contributions for your assigned projects, excluding your own contributions.' ?>
 </p>
 
 <div class="card">

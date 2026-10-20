@@ -20,38 +20,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($redirect);
     }
 
-    $stmt = db()->prepare(
-        'SELECT r.*, l.id AS loan_id, l.total_payable
-         FROM loan_repayments r
-         JOIN loans l ON l.id = r.loan_id
-         WHERE r.id = ? AND r.status = "pending" LIMIT 1'
-    );
-    $stmt->execute([$id]);
-    $rep = $stmt->fetch();
-    if (!$rep) {
-        flash('error', 'Repayment not found or already processed.');
+    try {
+        $rep = loan_process_repayment($id, $decision, (int)$user['id'], $note ?: null);
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
         redirect($redirect);
     }
 
-    // Update repayment status
-    db()->prepare(
-        'UPDATE loan_repayments
-         SET status = ?, verified_by = ?, verified_at = NOW(), rejection_note = ?
-         WHERE id = ?'
-    )->execute([$decision, (int)$user['id'], $note ?: null, $id]);
-
+    $loanId = (int)$rep['loan_id'];
+    $memberId = (int)$rep['member_id'];
     audit('loan.repayment.' . $decision, 'loan_repayment', $id, ['note' => $note]);
-        require_once __DIR__ . '/../../includes/notifications_repo.php';
-    $memberIdStmt = db()->prepare('SELECT member_id FROM loans WHERE id = ?');
-    $memberIdStmt->execute([(int)$rep['loan_id']]);
-    $memberId = (int)$memberIdStmt->fetchColumn();
+
+    require_once __DIR__ . '/../../includes/notifications_repo.php';
     if ($memberId) {
         if ($decision === 'verified') {
             notify(
                 $memberId,
                 'Repayment verified',
                 'Your repayment of ' . money($rep['amount']) . ' has been verified.',
-                BASE_URL . 'public/loans/view.php?id=' . (int)$rep['loan_id']
+                BASE_URL . 'public/loans/view.php?id=' . $loanId
             );
         } else {
             notify(
@@ -59,35 +46,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'Repayment rejected',
                 'Your repayment of ' . money($rep['amount']) . ' was rejected. ' .
                     ($note ? 'Reason: ' . $note : ''),
-                BASE_URL . 'public/loans/view.php?id=' . (int)$rep['loan_id']
+                BASE_URL . 'public/loans/view.php?id=' . $loanId
             );
         }
     }
 
-    // If verified, check whether loan is fully repaid → mark completed
-    if ($decision === 'verified') {
-        $loanId = (int)$rep['loan_id'];
-        $totalPayable = (float)$rep['total_payable'];
-        $repaid = loan_repaid_total($loanId);
-
-        if ($repaid + 0.001 >= $totalPayable) {
-            db()->prepare(
-                'UPDATE loans SET status = "completed" WHERE id = ? AND status = "repaying"'
-            )->execute([$loanId]);
-            audit('loan.completed', 'loan', $loanId);
-                        notify(
-                $memberId,
-                'Loan fully repaid 🎉',
-                'Congratulations! Your loan #' . $loanId . ' has been fully repaid and closed.',
-                BASE_URL . 'public/loans/view.php?id=' . $loanId
-            );
-            flash('success', 'Repayment verified. Loan is now fully repaid and marked completed. 🎉');
-            redirect($redirect);
-        }
+    if ($decision === 'verified' && !empty($rep['completed'])) {
+        audit('loan.completed', 'loan', $loanId);
+        notify(
+            $memberId,
+            'Loan fully repaid',
+            'Your loan #' . $loanId . ' has been fully repaid and closed.',
+            BASE_URL . 'public/loans/view.php?id=' . $loanId
+        );
+        flash('success', 'Repayment verified. Loan is now fully repaid and marked completed.');
+        redirect($redirect);
     }
 
     flash('success', 'Repayment ' . $decision . '.');
     redirect($redirect);
+
 }
 
 // Pending queue

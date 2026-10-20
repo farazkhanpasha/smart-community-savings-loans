@@ -4,12 +4,44 @@ require_once __DIR__ . '/projects_repo.php';
 
 function allocation_create(int $projectId, float $amount, ?string $note, int $adminId): int
 {
-    $stmt = db()->prepare(
-        'INSERT INTO allocations (project_id, amount, note, allocated_by)
-         VALUES (?, ?, ?, ?)'
-    );
-    $stmt->execute([$projectId, $amount, $note, $adminId]);
-    return (int)db()->lastInsertId();
+    if (!is_finite($amount) || $amount <= 0) {
+        throw new InvalidArgumentException('Allocation amount must be positive.');
+    }
+
+    $pdo = db();
+    // A named lock serializes central-fund spending across allocations and loan disbursements.
+    $lock = $pdo->query("SELECT GET_LOCK('smart_community_central_fund', 10)")->fetchColumn();
+    if ((int)$lock !== 1) throw new RuntimeException('Could not secure the central fund. Please retry.');
+
+    try {
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare('SELECT status FROM projects WHERE id = ? FOR UPDATE');
+        $stmt->execute([$projectId]);
+        $project = $stmt->fetch();
+        if (!$project) throw new RuntimeException('Project not found.');
+        if (!in_array($project['status'], ['open', 'ongoing'], true)) {
+            throw new RuntimeException('Funds can only be allocated to open or ongoing projects.');
+        }
+
+        $position = central_fund_position();
+        if ($position['available'] < 0 || $amount > $position['available'] + 0.001) {
+            throw new RuntimeException('Insufficient central funds. Available: ' . number_format(max(0, $position['available']), 2));
+        }
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO allocations (project_id, amount, note, allocated_by)
+             VALUES (?, ?, ?, ?)'
+        );
+        $stmt->execute([$projectId, $amount, $note, $adminId]);
+        $id = (int)$pdo->lastInsertId();
+        $pdo->commit();
+        return $id;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    } finally {
+        $pdo->query("SELECT RELEASE_LOCK('smart_community_central_fund')");
+    }
 }
 
 function allocations_for_project(int $projectId): array

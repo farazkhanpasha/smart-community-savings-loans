@@ -17,6 +17,7 @@ A web-based platform for community fund management and micro-lending.
 - Announcements and media gallery
 - Audit log for critical actions
 - Notification system
+- Administrative notifications for registrations, complaints, loan applications, and pending contributions
 - Dashboards and financial reports
 - Member complaints and admin replies
 
@@ -27,6 +28,14 @@ A web-based platform for community fund management and micro-lending.
 - **Frontend:** HTML5, CSS3, Vanilla JavaScript
 - **Charts:** Chart.js
 - **Server:** Apache (XAMPP)
+
+
+## Contribution verification rules
+
+- The assigned Category Admin can verify pending contributions for their assigned projects, but cannot verify their own contribution.
+- The Super Admin can verify general-fund contributions and the assigned Category Admin's own contribution to that project. Ordinary members' project contributions remain the assigned Category Admin's responsibility.
+- Nobody can verify their own contribution.
+- Registration, complaint, loan application, and a Category Admin's own project contribution create in-app notifications for Super Admin accounts.
 
 ## Fresh installation
 

@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($projId) {
                 // Project contribution → notify that project's Category Admin
                 $proj = projects_find($projId);
-                if ($proj && $proj['category_admin_id']) {
+                if ($proj && $proj['category_admin_id'] && (int)$proj['category_admin_id'] !== (int)$user['id']) {
                     notify(
                         (int)$proj['category_admin_id'],
                         'New contribution awaiting verification',
@@ -78,21 +78,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         BASE_URL . 'public/contributions/verify.php'
                     );
                 }
-            } else {
-                // General fund contribution → notify all Super Admins
-                $supersStmt = db()->prepare(
-                    'SELECT id FROM users WHERE role = "super_admin" AND status = "active"'
-                );
-                $supersStmt->execute();
-                foreach ($supersStmt->fetchAll() as $s) {
-                    notify(
-                        (int)$s['id'],
-                        'New general fund contribution',
-                        money((float)$old['amount']) . ' was contributed to the Central Fund. ' .
-                        'Review it in Verify Contributions.',
+
+                // Only escalate the assigned Category Admin's own contribution.
+                // Ordinary member contributions remain the Category Admin's responsibility.
+                if ($proj && (int)($proj['category_admin_id'] ?? 0) === (int)$user['id']) {
+                    notify_role(
+                        'super_admin',
+                        'Category Admin contribution awaiting verification',
+                        $user['full_name'] . ' submitted ' . money((float)$old['amount']) .
+                        ' to their assigned project, "' . $proj['title'] . '". Super Admin verification is required.',
                         BASE_URL . 'public/contributions/verify.php'
                     );
                 }
+            } else {
+                // General fund contribution → notify all Super Admins
+                notify_role(
+                    'super_admin',
+                    'New general fund contribution',
+                    money((float)$old['amount']) . ' was contributed to the Central Fund. Review it in Verify Contributions.',
+                    BASE_URL . 'public/contributions/verify.php'
+                );
             }
 
             flash('success', 'Contribution submitted! It is now pending admin verification.');

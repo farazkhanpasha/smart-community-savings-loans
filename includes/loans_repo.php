@@ -177,55 +177,153 @@ function loan_guarantor_respond(int $guarantorRowId, int $userId, string $decisi
 function loan_evaluate(int $loanId, int $adminId, string $decision,
                        float $interestPercent = 0, ?string $note = null): bool
 {
-    if (!in_array($decision, ['approved','rejected','disbursed'], true)) return false;
+    if (!in_array($decision, ['approved', 'rejected', 'disbursed'], true)) return false;
+    if (!is_finite($interestPercent) || $interestPercent < 0 || $interestPercent > 100) return false;
 
-    $loan = loan_find($loanId);
-    if (!$loan) return false;
-
-    // Enforce valid state transitions
-    if ($decision === 'disbursed' && $loan['status'] !== 'approved') {
-        return false;
+    $pdo = db();
+    $centralLockHeld = false;
+    if ($decision === 'disbursed') {
+        $lock = $pdo->query("SELECT GET_LOCK('smart_community_central_fund', 10)")->fetchColumn();
+        if ((int)$lock !== 1) return false;
+        $centralLockHeld = true;
     }
 
-    if ($decision === 'rejected') {
-        $stmt = db()->prepare(
-            'UPDATE loans
-             SET status = "rejected", approved_by = ?, approved_at = NOW(), rejection_note = ?
-             WHERE id = ?'
-        );
-        $stmt->execute([$adminId, $note, $loanId]);
-        return true;
-    }
+    try {
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare('SELECT * FROM loans WHERE id = ? FOR UPDATE');
+        $stmt->execute([$loanId]);
+        $loan = $stmt->fetch();
+        if (!$loan) { $pdo->rollBack(); return false; }
 
-    $amount = (float)$loan['amount'];
-    $interest = max(0, $interestPercent);
-    $total = $amount + ($amount * $interest / 100);
-
-    if ($decision === 'approved') {
-        $stmt = db()->prepare(
-            'UPDATE loans
-             SET status = "approved", approved_by = ?, approved_at = NOW(),
-                 interest_percent = ?, total_payable = ?
-             WHERE id = ?'
-        );
-        $stmt->execute([$adminId, $interest, $total, $loanId]);
-    } elseif ($decision === 'disbursed') {
-        // FIX: Re-check lendable funds right before disbursing
-        require_once __DIR__ . '/allocations_repo.php';
-        $lendable = loans_lendable_amount();
-        if ($amount > $lendable + 0.001) {
-            return false; // Not enough funds anymore
+        if ($decision === 'approved' && $loan['status'] !== 'under_review') {
+            $pdo->rollBack(); return false;
+        }
+        if ($decision === 'rejected' && !in_array($loan['status'], ['pending','guarantor_pending','under_review','approved'], true)) {
+            $pdo->rollBack(); return false;
+        }
+        if ($decision === 'disbursed' && $loan['status'] !== 'approved') {
+            $pdo->rollBack(); return false;
         }
 
-        $stmt = db()->prepare(
-            'UPDATE loans
-             SET status = "repaying", approved_by = ?, approved_at = NOW(),
-                 disbursed_at = NOW(), interest_percent = ?, total_payable = ?
-             WHERE id = ?'
+        if ($decision === 'rejected') {
+            $stmt = $pdo->prepare(
+                'UPDATE loans SET status = "rejected", approved_by = ?, approved_at = NOW(), rejection_note = ?
+                 WHERE id = ? AND status IN ("pending","guarantor_pending","under_review","approved")'
+            );
+            $stmt->execute([$adminId, $note, $loanId]);
+            $ok = $stmt->rowCount() === 1;
+            $pdo->commit();
+            return $ok;
+        }
+
+        $amount = (float)$loan['amount'];
+        $interest = $interestPercent;
+        $total = $amount + ($amount * $interest / 100);
+
+        if ($decision === 'approved') {
+            $stmt = $pdo->prepare(
+                'UPDATE loans SET status = "approved", approved_by = ?, approved_at = NOW(),
+                                  interest_percent = ?, total_payable = ?
+                 WHERE id = ? AND status = "under_review"'
+            );
+            $stmt->execute([$adminId, $interest, $total, $loanId]);
+            $ok = $stmt->rowCount() === 1;
+            $pdo->commit();
+            return $ok;
+        }
+
+        // Recheck central funds while holding the same named lock used by allocations.
+        require_once __DIR__ . '/allocations_repo.php';
+        $lendable = central_fund_position()['available'];
+        if ($lendable < 0 || $amount > $lendable + 0.001) {
+            $pdo->rollBack();
+            return false;
+        }
+        $stmt = $pdo->prepare(
+            'UPDATE loans SET status = "repaying", approved_by = ?, approved_at = NOW(),
+                              disbursed_at = NOW(), interest_percent = ?, total_payable = ?
+             WHERE id = ? AND status = "approved"'
         );
         $stmt->execute([$adminId, $interest, $total, $loanId]);
+        if ($stmt->rowCount() !== 1) { $pdo->rollBack(); return false; }
+        $pdo->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    } finally {
+        if ($centralLockHeld) $pdo->query("SELECT RELEASE_LOCK('smart_community_central_fund')");
     }
-    return true;
+}
+
+/** Verify/reject one repayment safely and prevent verified totals exceeding the loan payable. */
+function loan_process_repayment(int $repaymentId, string $decision, int $adminId, ?string $note = null): array
+{
+    if (!in_array($decision, ['verified', 'rejected'], true)) {
+        throw new InvalidArgumentException('Invalid repayment decision.');
+    }
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT r.*, l.member_id, l.total_payable, l.status AS loan_status
+             FROM loan_repayments r JOIN loans l ON l.id = r.loan_id
+             WHERE r.id = ? FOR UPDATE'
+        );
+        $stmt->execute([$repaymentId]);
+        $rep = $stmt->fetch();
+        if (!$rep || $rep['status'] !== 'pending') {
+            throw new RuntimeException('Repayment not found or already processed.');
+        }
+
+        // Lock the loan row too, serializing multiple repayment verifications for this loan.
+        $stmt = $pdo->prepare('SELECT total_payable, status FROM loans WHERE id = ? FOR UPDATE');
+        $stmt->execute([(int)$rep['loan_id']]);
+        $loan = $stmt->fetch();
+        if (!$loan || !in_array($loan['status'], ['repaying', 'disbursed'], true)) {
+            throw new RuntimeException('This loan is not accepting repayments.');
+        }
+
+        if ($decision === 'verified') {
+            $stmt = $pdo->prepare(
+                'SELECT COALESCE(SUM(amount),0) FROM loan_repayments
+                 WHERE loan_id = ? AND status = "verified"'
+            );
+            $stmt->execute([(int)$rep['loan_id']]);
+            $alreadyRepaid = (float)$stmt->fetchColumn();
+            if ($alreadyRepaid + (float)$rep['amount'] > (float)$loan['total_payable'] + 0.001) {
+                throw new RuntimeException('This repayment exceeds the remaining amount payable. Reject it or ask the member to correct the amount.');
+            }
+        }
+
+        $stmt = $pdo->prepare(
+            'UPDATE loan_repayments SET status = ?, verified_by = ?, verified_at = NOW(), rejection_note = ?
+             WHERE id = ? AND status = "pending"'
+        );
+        $stmt->execute([$decision, $adminId, $note ?: null, $repaymentId]);
+        if ($stmt->rowCount() !== 1) throw new RuntimeException('Repayment was already processed.');
+
+        $completed = false;
+        if ($decision === 'verified') {
+            $stmt = $pdo->prepare(
+                'SELECT COALESCE(SUM(amount),0) FROM loan_repayments
+                 WHERE loan_id = ? AND status = "verified"'
+            );
+            $stmt->execute([(int)$rep['loan_id']]);
+            $repaid = (float)$stmt->fetchColumn();
+            if ($repaid + 0.001 >= (float)$loan['total_payable']) {
+                $pdo->prepare('UPDATE loans SET status = "completed" WHERE id = ? AND status IN ("repaying","disbursed")')
+                    ->execute([(int)$rep['loan_id']]);
+                $completed = true;
+            }
+        }
+        $pdo->commit();
+        $rep['completed'] = $completed;
+        return $rep;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
 }
 
 /** Total verified repayments for a loan. */

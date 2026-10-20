@@ -43,6 +43,24 @@ function notify(int $userId, string $title, ?string $body = null, ?string $link 
     return $id;
 }
 
+/** Notify every user currently assigned a role (for example, all Super Admins). */
+function notify_role(string $role, string $title, ?string $body = null, ?string $link = null): int
+{
+    $allowedRoles = ['super_admin', 'category_admin', 'member'];
+    if (!in_array($role, $allowedRoles, true)) {
+        throw new InvalidArgumentException('Invalid notification recipient role.');
+    }
+
+    $stmt = db()->prepare('SELECT id FROM users WHERE role = ? ORDER BY id');
+    $stmt->execute([$role]);
+    $count = 0;
+    foreach ($stmt->fetchAll() as $recipient) {
+        notify((int)$recipient['id'], $title, $body, $link);
+        $count++;
+    }
+    return $count;
+}
+
 function notifications_for_user(int $userId, int $limit = 50): array
 {
     $stmt = db()->prepare(
