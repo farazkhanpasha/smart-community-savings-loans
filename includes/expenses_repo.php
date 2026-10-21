@@ -83,16 +83,20 @@ function expense_verify(int $id, int $adminId, string $decision, ?string $note =
     if (!in_array($decision, ['verified', 'rejected'], true)) return false;
 
     $pdo = db();
+    // Look the project up BEFORE the transaction starts. A plain SELECT inside the transaction
+    // would freeze its data snapshot before the lock below is granted, so the balance check
+    // would not see another admin's just-committed expense (REPEATABLE READ).
+    $stmt = $pdo->prepare('SELECT project_id FROM expenses WHERE id = ?');
+    $stmt->execute([$id]);
+    $projectId = $stmt->fetchColumn();
+    if ($projectId === false) {
+        throw new RuntimeException('Expense not found.');
+    }
+
     $pdo->beginTransaction();
     try {
-        // Find the project, then lock its row. Surplus transfers and settlement use
-        // this same project-row lock, so they cannot race this expense verification.
-        $stmt = $pdo->prepare('SELECT project_id FROM expenses WHERE id = ?');
-        $stmt->execute([$id]);
-        $projectId = $stmt->fetchColumn();
-        if ($projectId === false) {
-            throw new RuntimeException('Expense not found.');
-        }
+        // The project-row lock must be the FIRST statement of the transaction.
+        // Surplus transfers and settlement use this same lock.
 
         $stmt = $pdo->prepare('SELECT id, status FROM projects WHERE id = ? FOR UPDATE');
         $stmt->execute([(int)$projectId]);
