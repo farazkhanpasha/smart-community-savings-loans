@@ -15,7 +15,7 @@ function start_session(): void
             'lifetime' => 0,
             'path' => '/',
             'domain' => '',
-            'secure' => false, // Set to true if using HTTPS
+            'secure' => filter_var(getenv('COOKIE_SECURE') !== false ? getenv('COOKIE_SECURE') : (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off'), FILTER_VALIDATE_BOOLEAN),
             'httponly' => true, // Prevents JS reading the cookie
             'samesite' => 'Lax' // Prevents cross-site POST
         ]);
@@ -161,6 +161,90 @@ function handle_upload(array $file, string $subfolder): string
     return $subdir . '/' . $filename;
 }
 
+/**
+ * File-locked rate limiter for small single-server deployments.
+ * Keys are hashed; the store lives outside the uploads directory and is denied by .htaccess.
+ */
+function auth_rate_state(string $key, int $windowSeconds = 900): array
+{
+    $dir = BASE_PATH . 'storage' . DIRECTORY_SEPARATOR;
+    if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+        throw new RuntimeException('Rate-limit storage is unavailable.');
+    }
+    $file = $dir . 'auth_rate_limits.json';
+    $fp = fopen($file, 'c+');
+    if (!$fp) throw new RuntimeException('Rate-limit storage is unavailable.');
+    try {
+        if (!flock($fp, LOCK_EX)) throw new RuntimeException('Rate-limit storage is unavailable.');
+        rewind($fp); $raw = stream_get_contents($fp);
+        $data = json_decode($raw ?: '{}', true);
+        if (!is_array($data)) $data = [];
+        $now = time();
+        foreach ($data as $k => $v) {
+            if (!is_array($v) || (int)($v['first'] ?? 0) + $windowSeconds < $now) unset($data[$k]);
+        }
+        $entry = $data[hash('sha256', $key)] ?? ['count' => 0, 'first' => $now, 'until' => 0];
+        if ((int)$entry['first'] + $windowSeconds <= $now) $entry = ['count' => 0, 'first' => $now, 'until' => 0];
+        ftruncate($fp, 0); rewind($fp); fwrite($fp, json_encode($data, JSON_UNESCAPED_SLASHES)); fflush($fp);
+        return $entry;
+    } finally { flock($fp, LOCK_UN); fclose($fp); }
+}
+
+function auth_rate_check(string $key, int $maxAttempts = 5, int $windowSeconds = 900): bool
+{
+    $entry = auth_rate_state($key, $windowSeconds);
+    return (int)($entry['until'] ?? 0) <= time() && (int)($entry['count'] ?? 0) < $maxAttempts;
+}
+
+function auth_rate_fail(string $key, int $maxAttempts = 5, int $windowSeconds = 900): void
+{
+    $dir = BASE_PATH . 'storage' . DIRECTORY_SEPARATOR;
+    if (!is_dir($dir)) mkdir($dir, 0700, true);
+    $file = $dir . 'auth_rate_limits.json'; $fp = fopen($file, 'c+');
+    if (!$fp) throw new RuntimeException('Rate-limit storage is unavailable.');
+    try {
+        flock($fp, LOCK_EX); rewind($fp); $raw = stream_get_contents($fp); $data = json_decode($raw ?: '{}', true); if (!is_array($data)) $data = [];
+        $now = time(); foreach ($data as $k => $v) if (!is_array($v) || (int)($v['first'] ?? 0) + $windowSeconds < $now) unset($data[$k]);
+        $hash = hash('sha256', $key); $entry = $data[$hash] ?? ['count'=>0,'first'=>$now,'until'=>0];
+        if ((int)$entry['first'] + $windowSeconds <= $now) $entry = ['count'=>0,'first'=>$now,'until'=>0];
+        $entry['count'] = (int)$entry['count'] + 1;
+        if ($entry['count'] >= $maxAttempts) $entry['until'] = $now + $windowSeconds;
+        $data[$hash] = $entry; ftruncate($fp,0); rewind($fp); fwrite($fp,json_encode($data, JSON_UNESCAPED_SLASHES)); fflush($fp);
+    } finally { flock($fp, LOCK_UN); fclose($fp); }
+}
+
+function auth_rate_clear(string $key): void
+{
+    $dir = BASE_PATH . 'storage' . DIRECTORY_SEPARATOR; $file = $dir . 'auth_rate_limits.json';
+    if (!is_file($file)) return;
+    $fp = fopen($file, 'c+'); if (!$fp) return;
+    try { flock($fp, LOCK_EX); rewind($fp); $data = json_decode(stream_get_contents($fp) ?: '{}', true); if (!is_array($data)) $data=[]; unset($data[hash('sha256',$key)]); ftruncate($fp,0); rewind($fp); fwrite($fp,json_encode($data, JSON_UNESCAPED_SLASHES)); fflush($fp); }
+    finally { flock($fp, LOCK_UN); fclose($fp); }
+}
+
+/** Send mail through configured PHPMailer SMTP, or log links for local development only. */
+function app_send_email(string $to, string $subject, string $body): bool
+{
+    if (MAIL_MODE === 'log' && APP_ENV === 'development') {
+        $dir = BASE_PATH . 'storage' . DIRECTORY_SEPARATOR;
+        if (!is_dir($dir)) mkdir($dir, 0700, true);
+        return file_put_contents($dir . 'mail_dev.log', date('c') . ' | ' . $to . ' | ' . $subject . ' | ' . $body . PHP_EOL, FILE_APPEND | LOCK_EX) !== false;
+    }
+    if (MAIL_MODE !== 'smtp' || !is_file(BASE_PATH . 'vendor/autoload.php')) {
+        error_log('Email unavailable: configure MAIL_MODE=smtp and install PHPMailer.');
+        return false;
+    }
+    require_once BASE_PATH . 'vendor/autoload.php';
+    try {
+        $mail = new PHPMailer\PHPMailer\PHPMailer(true);
+        $mail->isSMTP(); $mail->Host = (string)getenv('SMTP_HOST');
+        $mail->SMTPAuth = true; $mail->Username = (string)getenv('SMTP_USER'); $mail->Password = (string)getenv('SMTP_PASS');
+        $mail->SMTPSecure = (string)(getenv('SMTP_SECURE') ?: 'tls'); $mail->Port = (int)(getenv('SMTP_PORT') ?: 587);
+        $mail->CharSet = 'UTF-8'; $mail->setFrom((string)getenv('SMTP_FROM_EMAIL'), (string)(getenv('SMTP_FROM_NAME') ?: APP_NAME));
+        $mail->addAddress($to); $mail->Subject = $subject; $mail->Body = $body; $mail->isHTML(false); $mail->send(); return true;
+    } catch (Throwable $e) { error_log('Email delivery failed: ' . $e->getMessage()); return false; }
+}
+
 /** Generate a 6-digit OTP */
 function generate_and_store_otp(int $userId): string
 {
@@ -170,12 +254,8 @@ function generate_and_store_otp(int $userId): string
     $stmt = db()->prepare(
         'UPDATE users SET otp_code = ?, otp_expires_at = ?, email_verified = 0 WHERE id = ?'
     );
-    $stmt->execute([$otp, $expires, $userId]);
+    $stmt->execute([hash('sha256', $otp), $expires, $userId]);
 
-    if (DEBUG_MODE) {
-        $log = BASE_PATH . 'uploads' . DIRECTORY_SEPARATOR . 'otp_dev.log';
-        @file_put_contents($log, date('Y-m-d H:i:s') . " | user#$userId | OTP: $otp\n", FILE_APPEND);
-    }
     return $otp;
 }
 
@@ -187,8 +267,8 @@ function verify_otp(int $userId, string $submitted): bool
     $row = $stmt->fetch();
 
     if (!$row || !$row['otp_code']) return false;
-    if (strtotime($row['otp_expires_at']) < time()) return false;
-    if (!hash_equals((string)$row['otp_code'], (string)$submitted)) return false;
+    if (empty($row['otp_expires_at']) || strtotime($row['otp_expires_at']) < time()) return false;
+    if (!hash_equals((string)$row['otp_code'], hash('sha256', (string)$submitted))) return false;
 
     db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL, email_verified = 1 WHERE id = ?')->execute([$userId]);
     return true;

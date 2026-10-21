@@ -52,13 +52,6 @@ require __DIR__ . '/../includes/header.php';
       <div class="alert alert-error"><?= e($err) ?></div>
     <?php endforeach; ?>
 
-    <?php if (DEBUG_MODE): ?>
-      <div class="alert alert-info">
-        <b>DEV MODE:</b> The reset link/token is written to
-        <code>uploads/password_reset_dev.log</code>.
-        Open that file to copy the token.
-      </div>
-    <?php endif; ?>
 
     <form method="post" novalidate>
       <input type="hidden" name="token" value="<?= e($token) ?>">

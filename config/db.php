@@ -14,11 +14,16 @@ function db(): PDO
         return $pdo;
     }
 
-    $host   = '127.0.0.1';
-    $port   = '3306';
-    $dbname = 'smart_community';
-    $user   = 'root';
-    $pass   = '';           // XAMPP default: empty root password
+    $host   = getenv('DB_HOST') ?: '127.0.0.1';
+    $port   = getenv('DB_PORT') ?: '3306';
+    $dbname = getenv('DB_NAME') ?: 'smart_community';
+    $user   = getenv('DB_USER') ?: (APP_ENV === 'development' ? 'root' : '');
+    $pass   = getenv('DB_PASS') !== false ? (string)getenv('DB_PASS') : (APP_ENV === 'development' ? '' : '');
+    if (APP_ENV !== 'development' && ($user === '' || $user === 'root' || $pass === '')) {
+        error_log('Database credentials are missing or unsafe. Configure DB_USER and DB_PASS.');
+        http_response_code(500);
+        die('Application configuration error.');
+    }
     $charset = 'utf8mb4';
 
     $dsn = "mysql:host=$host;port=$port;dbname=$dbname;charset=$charset";

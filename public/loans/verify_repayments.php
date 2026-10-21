@@ -138,7 +138,7 @@ require __DIR__ . '/../../includes/header.php';
             </td>
             <td style="padding:8px;">
               <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
-                 href="<?= e(UPLOAD_URL . $r['proof_image']) ?>" target="_blank">Open</a>
+                 href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($r['proof_image'])) ?>" target="_blank">Open</a>
             </td>
             <td style="padding:8px;">
               <form method="post" style="display:flex; gap:6px; flex-wrap:wrap;">

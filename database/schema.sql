@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
                                         NOT NULL DEFAULT 'member',
     status          ENUM('pending','active','rejected','suspended')
                                         NOT NULL DEFAULT 'pending',
-    otp_code        VARCHAR(10)         DEFAULT NULL,
+    otp_code        VARCHAR(64)         DEFAULT NULL,
     otp_expires_at  DATETIME            DEFAULT NULL,
     password_reset_token VARCHAR(64)    DEFAULT NULL,
     password_reset_expires_at DATETIME  DEFAULT NULL,

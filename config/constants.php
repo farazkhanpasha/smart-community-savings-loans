@@ -15,9 +15,12 @@ define('UPLOAD_PATH',     BASE_PATH . 'uploads' . DIRECTORY_SEPARATOR);
 
 // URL paths (relative to http://localhost/)
 // Adjust BASE_URL if your project folder name changes.
-define('BASE_URL',        'http://localhost/smart-community/');
-define('UPLOAD_URL',      BASE_URL . 'uploads/');
+define('BASE_URL', rtrim((string)(getenv('APP_BASE_URL') ?: 'http://localhost/smart-community/'), '/') . '/');
+define('UPLOAD_URL',      BASE_URL . 'uploads/'); // Legacy; private files must use public/file.php
 define('ASSETS_URL',      BASE_URL . 'assets/');
+define('APP_ENV', strtolower((string)(getenv('APP_ENV') ?: 'development')));
+define('MAIL_MODE', strtolower((string)(getenv('MAIL_MODE') ?: (APP_ENV === 'development' ? 'log' : 'smtp'))));
+define('APP_DEBUG', APP_ENV === 'development' && filter_var(getenv('APP_DEBUG') ?: '0', FILTER_VALIDATE_BOOLEAN));
 
 // ---------- Upload rules ----------
 define('MAX_UPLOAD_SIZE', 5 * 1024 * 1024); // 5 MB
@@ -32,8 +35,8 @@ define('ALLOWED_IMAGE_TYPES', [
 define('SESSION_TIMEOUT', 60 * 60 * 2); // 2 hours
 
 // ---------- Environment ----------
-// Set to false when you go to production.
-define('DEBUG_MODE', true);
+// Debug output is off by default; enable only on a local development machine via APP_DEBUG=1.
+define('DEBUG_MODE', APP_DEBUG);
 
 if (DEBUG_MODE) {
     error_reporting(E_ALL);

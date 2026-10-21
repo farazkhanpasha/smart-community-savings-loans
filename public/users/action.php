@@ -21,6 +21,10 @@ if ($id === (int)$admin['id']) {
     flash('error', 'You cannot modify your own account.');
     redirect(BASE_URL . 'public/users/list.php');
 }
+if (($target['role'] ?? '') === 'super_admin') {
+    flash('error', 'Super Admin accounts cannot be suspended, demoted, or changed through this action.');
+    redirect(BASE_URL . 'public/users/list.php');
+}
 
 switch ($action) {
     case 'approve':

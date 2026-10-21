@@ -81,3 +81,7 @@ The migration targets MariaDB 10.4+ (as bundled with many XAMPP versions). Confi
 ## License
 
 Academic FYP — not for commercial use.
+
+
+## Security update (v6)
+See `SECURITY_V6_NOTES.md` for the complete change list and safe upgrade steps. Back up the project and database, then run `database/migrate_security_v6.sql` once before using the updated authentication code. Never commit `.env`, SMTP credentials, uploaded proofs, or `storage/` logs.

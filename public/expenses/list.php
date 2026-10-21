@@ -59,7 +59,7 @@ require __DIR__ . '/../../includes/header.php';
               <td style="padding:8px;"><span class="pill"><?= e($e['expense_type']) ?></span></td>
               <td style="padding:8px; font-weight:600;"><?= money($e['amount']) ?></td>
               <td style="padding:8px;">
-                <a href="<?= e(UPLOAD_URL . $e['proof_image']) ?>" target="_blank">View</a>
+                <a href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($e['proof_image'])) ?>" target="_blank">View</a>
               </td>
               <td style="padding:8px; color:<?= $color ?>; font-weight:600;">
                 <?= e($e['status']) ?>

@@ -147,7 +147,7 @@ require __DIR__ . '/../../includes/header.php';
             <td style="padding:8px; font-weight:600;"><?= money($c['amount']) ?></td>
             <td style="padding:8px;"><?= e(ucfirst($c['method'])) ?></td>
             <td style="padding:8px;">
-              <a href="<?= e(UPLOAD_URL . $c['proof_image']) ?>" target="_blank">View</a>
+              <a href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($c['proof_image'])) ?>" target="_blank">View</a>
             </td>
             <td style="padding:8px; color:<?= $color ?>; font-weight:600;"><?= e($c['status']) ?></td>
             <td style="padding:8px; color:var(--text-dim); font-size:12px;">

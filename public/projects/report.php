@@ -166,7 +166,7 @@ require __DIR__ . '/../../includes/header.php';
             <td style="padding:8px;"><?= e($t['detail']) ?></td>
             <td style="padding:8px;">
               <?php if ($t['proof']): ?>
-                <a href="<?= e(UPLOAD_URL . $t['proof']) ?>" target="_blank">View</a>
+                <a href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($t['proof'])) ?>" target="_blank">View</a>
               <?php else: ?>
                 <span style="color:var(--text-dim);">—</span>
               <?php endif; ?>

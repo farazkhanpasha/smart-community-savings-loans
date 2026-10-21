@@ -21,7 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
       if ($result['ok']) {
         // Generate OTP and store user id in session
-        generate_and_store_otp((int)$result['id']);
+        $code = generate_and_store_otp((int)$result['id']);
+        app_send_email((string)$old['email'], 'Email verification code', "Your verification code is $code. It expires in 10 minutes.");
                 require_once __DIR__ . '/../includes/notifications_repo.php';
         notify(
             (int)$result['id'],

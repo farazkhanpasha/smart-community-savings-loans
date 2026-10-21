@@ -154,7 +154,7 @@ require __DIR__ . '/../../includes/header.php';
                 <?php endif; ?>
               </td>
               <td style="padding:8px;">
-                <a href="<?= e(UPLOAD_URL . $c['proof_image']) ?>" target="_blank"
+                <a href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($c['proof_image'])) ?>" target="_blank"
                    class="btn btn-ghost" style="padding:4px 10px; font-size:12px;">Open</a>
               </td>
               <td style="padding:8px;">

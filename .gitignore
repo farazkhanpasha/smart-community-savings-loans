@@ -27,3 +27,11 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+# Environment and mail dependencies
+.env
+.env.*
+!.env.example
+/vendor/
+/storage/*
+!/storage/.htaccess
+!/storage/.gitkeep

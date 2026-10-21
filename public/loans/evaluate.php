@@ -144,7 +144,7 @@ require __DIR__ . '/../../includes/header.php';
       <tr><td style="padding:6px 0; color:var(--text-dim);">Document</td>
           <td>
             <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
-               href="<?= e(UPLOAD_URL . $loan['document_path']) ?>" target="_blank">
+               href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($loan['document_path'])) ?>" target="_blank">
               📎 Open supporting document
             </a>
           </td></tr>

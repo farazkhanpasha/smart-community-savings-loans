@@ -57,7 +57,7 @@ require __DIR__ . '/../../includes/header.php';
       <tr><td style="padding:6px 0; color:var(--text-dim);">Supporting document</td>
           <td>
             <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
-               href="<?= e(UPLOAD_URL . $loan['document_path']) ?>" target="_blank">
+               href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($loan['document_path'])) ?>" target="_blank">
               📎 View document
             </a>
           </td></tr>
@@ -163,7 +163,7 @@ require __DIR__ . '/../../includes/header.php';
           <td style="padding:8px; font-weight:600;"><?= money($r['amount']) ?></td>
           <td style="padding:8px;"><?= e(ucfirst($r['method'])) ?></td>
           <td style="padding:8px;">
-            <a href="<?= e(UPLOAD_URL . $r['proof_image']) ?>" target="_blank">View</a>
+            <a href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($r['proof_image'])) ?>" target="_blank">View</a>
           </td>
           <td style="padding:8px; color:<?= $rcolor ?>; font-weight:600;">
             <?= e($r['status']) ?>

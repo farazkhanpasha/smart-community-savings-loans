@@ -38,13 +38,13 @@ require __DIR__ . '/../../includes/header.php';
     <?php foreach ($items as $m): ?>
       <div class="card" style="margin:0; padding:12px;">
         <?php if ($m['file_type'] === 'image'): ?>
-          <a href="<?= e(UPLOAD_URL . $m['file_path']) ?>" target="_blank">
-            <img src="<?= e(UPLOAD_URL . $m['file_path']) ?>" alt=""
+          <a href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($m['file_path'])) ?>" target="_blank">
+            <img src="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($m['file_path'])) ?>" alt=""
                  style="width:100%; height:180px; object-fit:cover; border-radius:6px;">
           </a>
         <?php else: ?>
           <video controls style="width:100%; height:180px; border-radius:6px; background:#000;">
-            <source src="<?= e(UPLOAD_URL . $m['file_path']) ?>">
+            <source src="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($m['file_path'])) ?>">
           </video>
         <?php endif; ?>
 

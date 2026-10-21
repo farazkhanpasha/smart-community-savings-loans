@@ -11,14 +11,21 @@ $message = null;
 $email   = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = input('email', '');
-    $result = auth_request_password_reset($email);
-    if ($result['ok']) {
+    $email = strtolower(trim(input('email', '')));
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $emailKey = 'reset-email:' . $email; $ipKey = 'reset-ip:' . $ip;
+    if (!auth_rate_check($emailKey, 5, 900) || !auth_rate_check($ipKey, 10, 900)) {
+        $message = 'If an account exists for that email, a password reset link has been sent.';
+    } else {
+        auth_rate_fail($emailKey, 5, 900); auth_rate_fail($ipKey, 10, 900);
+        $result = auth_request_password_reset($email);
+        if ($result['ok']) {
         // Always show a generic success message to prevent email enumeration.
         $message = 'If an account exists for that email, a password reset link has been sent.';
         $email = '';
     } else {
         $message = $result['error'];
+        }
     }
 }
 
