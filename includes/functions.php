@@ -196,6 +196,71 @@ function auth_rate_check(string $key, int $maxAttempts = 5, int $windowSeconds =
     return (int)($entry['until'] ?? 0) <= time() && (int)($entry['count'] ?? 0) < $maxAttempts;
 }
 
+/** Atomically reserve an authentication attempt for each supplied key.
+ * Each item is [key, maxAttempts, windowSeconds]. This prevents concurrent
+ * requests from all passing a separate check before any failure is recorded.
+ */
+function auth_rate_consume_many(array $limits): bool
+{
+    $dir = BASE_PATH . 'storage' . DIRECTORY_SEPARATOR;
+    if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+        throw new RuntimeException('Rate-limit storage is unavailable.');
+    }
+    $file = $dir . 'auth_rate_limits.json';
+    $fp = fopen($file, 'c+');
+    if (!$fp) throw new RuntimeException('Rate-limit storage is unavailable.');
+
+    try {
+        if (!flock($fp, LOCK_EX)) throw new RuntimeException('Rate-limit storage is unavailable.');
+        rewind($fp);
+        $data = json_decode(stream_get_contents($fp) ?: '{}', true);
+        if (!is_array($data)) $data = [];
+        $now = time();
+        $maxWindow = 900;
+        foreach ($limits as $limit) {
+            $maxWindow = max($maxWindow, (int)($limit[2] ?? 900));
+        }
+        foreach ($data as $hash => $entry) {
+            if (!is_array($entry) || (int)($entry['first'] ?? 0) + $maxWindow < $now) unset($data[$hash]);
+        }
+
+        // Check every key before incrementing any of them.
+        foreach ($limits as $limit) {
+            [$key, $maxAttempts, $windowSeconds] = $limit;
+            $hash = hash('sha256', (string)$key);
+            $entry = $data[$hash] ?? ['count' => 0, 'first' => $now, 'until' => 0];
+            if ((int)$entry['first'] + (int)$windowSeconds <= $now) {
+                $entry = ['count' => 0, 'first' => $now, 'until' => 0];
+            }
+            if ((int)($entry['until'] ?? 0) > $now || (int)($entry['count'] ?? 0) >= (int)$maxAttempts) {
+                ftruncate($fp, 0); rewind($fp);
+                fwrite($fp, json_encode($data, JSON_UNESCAPED_SLASHES)); fflush($fp);
+                return false;
+            }
+        }
+
+        // Reserve this request while still holding the lock. The request that
+        // reaches the threshold is allowed; subsequent concurrent requests are not.
+        foreach ($limits as $limit) {
+            [$key, $maxAttempts, $windowSeconds] = $limit;
+            $hash = hash('sha256', (string)$key);
+            $entry = $data[$hash] ?? ['count' => 0, 'first' => $now, 'until' => 0];
+            if ((int)$entry['first'] + (int)$windowSeconds <= $now) {
+                $entry = ['count' => 0, 'first' => $now, 'until' => 0];
+            }
+            $entry['count'] = (int)$entry['count'] + 1;
+            if ($entry['count'] >= (int)$maxAttempts) $entry['until'] = $now + (int)$windowSeconds;
+            $data[$hash] = $entry;
+        }
+        ftruncate($fp, 0); rewind($fp);
+        fwrite($fp, json_encode($data, JSON_UNESCAPED_SLASHES)); fflush($fp);
+        return true;
+    } finally {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
+}
+
 function auth_rate_fail(string $key, int $maxAttempts = 5, int $windowSeconds = 900): void
 {
     $dir = BASE_PATH . 'storage' . DIRECTORY_SEPARATOR;

@@ -1,4 +1,4 @@
 Options -Indexes
-<FilesMatch "^(\.env|composer\.(json|lock)|README\.md|.*\.log|.*\.sql|.*\.patch)$">
+<FilesMatch "^(\.env.*|composer\.(json|lock)|.*\.md|.*\.log|.*\.sql|.*\.patch)$">
     Require all denied
 </FilesMatch>

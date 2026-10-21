@@ -10,9 +10,12 @@ function auth_login(string $email, string $password): array
 {
     $email = strtolower(trim($email));
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-    $emailKey = 'login-email:' . $email; $ipKey = 'login-ip:' . $ip;
-    if (!auth_rate_check($emailKey) || !auth_rate_check($ipKey)) {
-        return ['ok' => false, 'error' => 'Too many failed attempts. Try again in 15 minutes.'];
+    $emailKey = 'login-email:' . $email;
+    $ipKey = 'login-ip:' . $ip;
+    // Reserve each attempt atomically before checking the password: 5 per email,
+    // and a higher shared-IP threshold to reduce lockouts on shared networks.
+    if (!auth_rate_consume_many([[$emailKey, 5, 900], [$ipKey, 40, 900]])) {
+        return ['ok' => false, 'error' => 'Too many login attempts. Try again in 15 minutes.'];
     }
     $pdo  = db();
     $stmt = $pdo->prepare('SELECT * FROM users WHERE email = ? LIMIT 1');
@@ -20,10 +23,10 @@ function auth_login(string $email, string $password): array
     $user = $stmt->fetch();
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
-        auth_rate_fail($emailKey); auth_rate_fail($ipKey);
         return ['ok' => false, 'error' => 'Invalid email or password.'];
     }
     auth_rate_clear($emailKey);
+    auth_rate_clear($ipKey);
         // Email verification check
     if ((int)$user['email_verified'] !== 1) {
         start_session();
