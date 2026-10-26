@@ -35,10 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
     if (input('action') === 'resend') {
         $resendKey = 'otp-resend:' . $userId;
-        if (!auth_rate_check($resendKey, 3, 900)) {
+        if (!auth_rate_consume_many([[$resendKey, 3, 900]])) {
             $errors[] = 'Too many resend requests. Try again in 15 minutes.';
         } else {
-            auth_rate_fail($resendKey, 3, 900);
             $code = generate_and_store_otp($userId);
             app_send_email((string)$userRow['email'], 'Email verification code', "Your verification code is $code. It expires in 10 minutes.");
             flash('info', 'If delivery is configured, a new code has been sent.');
@@ -49,11 +48,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Verify
     $otp = input('otp', '');
     $attemptKey = 'otp-verify:' . $userId;
-    if (!auth_rate_check($attemptKey, 5, 900)) {
+    if (!auth_rate_consume_many([[$attemptKey, 5, 900]])) {
         db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?')->execute([$userId]);
         $errors[] = 'Too many incorrect codes. Request a new code.';
     } elseif (!preg_match('/^\d{6}$/', $otp)) {
-        auth_rate_fail($attemptKey, 5, 900);
         if (!auth_rate_check($attemptKey, 5, 900)) {
             db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?')->execute([$userId]);
         }
@@ -64,7 +62,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', 'Email verified! Your account is now awaiting admin approval.');
         redirect(BASE_URL . 'public/login.php');
     } else {
-        auth_rate_fail($attemptKey, 5, 900);
         if (!auth_rate_check($attemptKey, 5, 900)) {
             db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?')->execute([$userId]);
         }
