@@ -46,6 +46,9 @@ $pageTitle = $pageTitle ?? APP_NAME;
           <button class="nav-drop-btn" type="button">Community ▾</button>
           <div class="nav-drop-menu">
             <a href="<?= e(BASE_URL) ?>public/projects/list.php">Projects</a>
+            <?php if ($__user['role'] === 'category_admin'): ?>
+              <a href="<?= e(BASE_URL) ?>public/projects/my.php">My Projects</a>
+            <?php endif; ?>
             <a href="<?= e(BASE_URL) ?>public/gallery/list.php">Gallery</a>
             <a href="<?= e(BASE_URL) ?>public/activity.php">Activity Feed</a>
           </div>
@@ -65,6 +68,11 @@ $pageTitle = $pageTitle ?? APP_NAME;
               <a href="<?= e(BASE_URL) ?>public/complaints/new.php">Submit Complaint</a>
               <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
             <?php elseif ($__user['role'] === 'category_admin'): ?>
+              <a href="<?= e(BASE_URL) ?>public/projects/my.php">My Projects</a>
+              <a href="<?= e(BASE_URL) ?>public/allocations/my.php">Project Allocations</a>
+              <hr>
+              <a href="<?= e(BASE_URL) ?>public/contributions/add.php">Make Contribution</a>
+              <a href="<?= e(BASE_URL) ?>public/contributions/list.php">My Contributions</a>
               <a href="<?= e(BASE_URL) ?>public/contributions/verify.php">Verify Contributions</a>
               <a href="<?= e(BASE_URL) ?>public/contributions/history.php">Contribution History</a>
               <hr>
@@ -77,6 +85,8 @@ $pageTitle = $pageTitle ?? APP_NAME;
               <a href="<?= e(BASE_URL) ?>public/complaints/new.php">Submit Complaint</a>
               <a href="<?= e(BASE_URL) ?>public/complaints/my.php">My Complaints</a>
             <?php elseif ($__user['role'] === 'super_admin'): ?>
+              <a href="<?= e(BASE_URL) ?>public/contributions/add.php">Make Contribution</a>
+              <a href="<?= e(BASE_URL) ?>public/contributions/list.php">My Contributions</a>
               <a href="<?= e(BASE_URL) ?>public/contributions/verify.php">Verify Contributions</a>
               <a href="<?= e(BASE_URL) ?>public/contributions/manage.php">All Contributions</a>
               <hr>

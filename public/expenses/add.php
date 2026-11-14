@@ -17,6 +17,7 @@ if (!$myProjectIds) {
 $all = projects_all();
 $myProjects = array_filter($all, fn($p) => in_array((int)$p['id'], $myProjectIds, true));
 $myProjects = array_filter($myProjects, fn($p) => in_array($p['status'], ['open','ongoing'], true));
+$activeProjectIds = array_values(array_map(static fn(array $p): int => (int)$p['id'], $myProjects));
 
 $preset = (int)input('project_id', 0);
 $errors = [];
@@ -39,6 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!in_array($old['project_id'], $myProjectIds, true)) {
         $errors[] = 'You can only submit expenses for your assigned projects.';
+    } elseif (!in_array($old['project_id'], $activeProjectIds, true)) {
+        $errors[] = 'Expenses can only be submitted for open or ongoing projects.';
     }
     if ($old['title'] === '') $errors[] = 'Title is required.';
     if (!in_array($old['expense_type'], ['material','labour','transport','other'], true))

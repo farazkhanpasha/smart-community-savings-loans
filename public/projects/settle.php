@@ -17,6 +17,10 @@ if ($project['status'] === 'completed') {
     flash('info', 'Project is already settled and completed.');
     redirect(BASE_URL . 'public/projects/view.php?id=' . $projectId);
 }
+if ($project['status'] === 'cancelled') {
+    flash('error', 'Cancelled projects cannot be settled.');
+    redirect(BASE_URL . 'public/projects/view.php?id=' . $projectId);
+}
 
 $fin = project_financials($projectId);
 $surplusPos = project_surplus_position($projectId);
@@ -27,11 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     try {
         $result = project_settle($projectId, (int)$user['id'], $note);
+        $actualReturned = (float)$result['surplus'] + (float)$result['allocation_returned'];
         
         audit('project.settle', 'project', $projectId, [
             'surplus_returned' => $result['surplus'],
             'allocation_returned' => $result['allocation_returned'],
-            'total_returned' => $leftover,
+            'total_returned' => $actualReturned,
             'note' => $note
         ]);
 
@@ -39,8 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_once __DIR__ . '/../../includes/notifications_repo.php';
         if ($project['category_admin_id']) {
             $notifyMsg = "Project '" . $project['title'] . "' has been settled and completed.";
-            if ($leftover > 0) {
-                $notifyMsg .= " " . money($leftover) . " was returned to the Central Fund.";
+            if ($actualReturned > 0) {
+                $notifyMsg .= " " . money($actualReturned) . " was returned to the Central Fund.";
             }
             notify(
                 (int)$project['category_admin_id'],
@@ -51,8 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $msg = "Project settled successfully. ";
-        if ($leftover > 0) {
-            $msg .= money($leftover) . " returned to Central Fund.";
+        if ($actualReturned > 0) {
+            $msg .= money($actualReturned) . " returned to Central Fund.";
         }
         flash('success', $msg);
         redirect(BASE_URL . 'public/projects/view.php?id=' . $projectId);

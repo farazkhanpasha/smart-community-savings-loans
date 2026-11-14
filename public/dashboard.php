@@ -22,7 +22,7 @@ if ($user['role'] === 'super_admin') {
     $userStats = users_stats();
     $centralPos = central_fund_position();
     $loanStats = loans_stats();
-    $pendingContrib = contributions_pending_count();
+    $pendingContrib = contributions_pending_count(null, $userId);
     $pendingExpense = expenses_pending_count();
     $complaintCounts = complaints_counts();
     
@@ -34,7 +34,7 @@ if ($user['role'] === 'super_admin') {
     $chartData3  = array_map(fn($r) => round($r['loans'], 2), $cData);
 } elseif ($user['role'] === 'category_admin') {
     $projectIds = admin_project_ids($userId);
-    $pendingContrib = contributions_pending_count($projectIds);
+    $pendingContrib = contributions_pending_count($projectIds, $userId);
     $pendingExpense = expenses_pending_count($projectIds);
     
     // Project Stats Chart
@@ -171,6 +171,7 @@ require __DIR__ . '/../includes/header.php';
                 <?php elseif ($user['role'] === 'category_admin'): ?>
                     <a href="<?= e(BASE_URL) ?>public/expenses/add.php" class="sidebar-link">🧾 Submit Expense</a>
                     <a href="<?= e(BASE_URL) ?>public/projects/my.php" class="sidebar-link">📁 My Projects</a>
+                    <a href="<?= e(BASE_URL) ?>public/allocations/my.php" class="sidebar-link">💰 Project Allocations</a>
                 <?php else: ?>
                     <a href="<?= e(BASE_URL) ?>public/users/list.php" class="sidebar-link">👥 Manage Users</a>
                     <a href="<?= e(BASE_URL) ?>public/loans/manage.php" class="sidebar-link">💳 Manage Loans</a>

@@ -4,9 +4,11 @@ require_once __DIR__ . '/../../includes/users_repo.php';
 
 $user = require_role('super_admin');
 
-$statusFilter = $_GET['status'] ?? null;
-$roleFilter   = $_GET['role']   ?? null;
-$search       = trim($_GET['q'] ?? '');
+$rawStatus    = is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '';
+$rawRole      = is_string($_GET['role'] ?? null)   ? trim($_GET['role'])   : '';
+$statusFilter = in_array($rawStatus, ['pending','active','rejected','suspended'], true) ? $rawStatus : null;
+$roleFilter   = in_array($rawRole, ['member','category_admin','super_admin'], true) ? $rawRole : null;
+$search       = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 
 $users = users_all($statusFilter, $roleFilter);
 $stats = users_stats();
@@ -48,8 +50,10 @@ require __DIR__ . '/../../includes/header.php';
     <?php endif; ?>
 
     <button class="btn btn-primary" type="submit">Search</button>
-    <?php if ($search !== ''): ?>
-      <a class="btn btn-ghost" href="?<?= $statusFilter ? 'status='.$statusFilter : '' ?><?= ($statusFilter && $roleFilter) ? '&' : '' ?><?= $roleFilter ? 'role='.$roleFilter : '' ?>">Clear</a>
+    <?php if ($search !== ''):
+      $clearQuery = http_build_query(array_filter(['status' => $statusFilter, 'role' => $roleFilter]));
+    ?>
+      <a class="btn btn-ghost" href="?<?= e($clearQuery) ?>">Clear</a>
     <?php endif; ?>
   </form>
 

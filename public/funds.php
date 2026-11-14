@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/projects_repo.php';
 require_once __DIR__ . '/../includes/allocations_repo.php';
+require_once __DIR__ . '/../includes/contributions_repo.php';
 require_once __DIR__ . '/../includes/loans_repo.php';
 require_once __DIR__ . '/../includes/users_repo.php';
 
@@ -28,6 +29,11 @@ foreach ($projects as $p) {
     $surplusPos = project_surplus_position((int)$p['id']);
     $totalUntransferredSurplus += $surplusPos['available'];
 }
+
+$allVerifiedContribs = contributions_all(['status' => 'verified']);
+$adminVerifiedContribs = array_values(array_filter($allVerifiedContribs, static fn(array $c): bool =>
+    ($c['member_role'] ?? '') === 'super_admin' || (int)$c['member_id'] === (int)($c['verified_by'] ?? 0)
+));
 
 $pageTitle = 'Community Fund';
 require __DIR__ . '/../includes/header.php';
@@ -153,6 +159,70 @@ require __DIR__ . '/../includes/header.php';
             <td style="padding:8px; text-align:right; color:var(--danger);"><?= money($fin['expenses']) ?></td>
             <td style="padding:8px; text-align:right; font-weight:600;"><?= money($fin['available']) ?></td>
             <td style="padding:8px;"><span class="pill"><?= e($p['status']) ?></span></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0;">Admin Contributions &amp; Public Proofs</h2>
+  <p style="color:var(--text-dim); font-size:13px; margin-top:0;">
+    Verified Super Admin and self-verified admin contributions with publicly viewable payment proofs for full community transparency.
+  </p>
+  <?php if (empty($adminVerifiedContribs)): ?>
+    <p style="color:var(--text-dim);">No verified Super Admin contributions yet.</p>
+  <?php else: ?>
+    <div style="overflow-x:auto;">
+      <table style="width:100%; border-collapse:collapse; font-size:14px;">
+        <thead>
+          <tr style="text-align:left; border-bottom:1px solid var(--border);">
+            <th style="padding:8px;">Date</th>
+            <th style="padding:8px;">Admin</th>
+            <th style="padding:8px;">To</th>
+            <th style="padding:8px; text-align:right;">Amount</th>
+            <th style="padding:8px;">Method</th>
+            <th style="padding:8px;">Verified by</th>
+            <th style="padding:8px;">Receipt</th>
+          </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($adminVerifiedContribs as $ac): ?>
+          <tr style="border-bottom:1px solid var(--border);">
+            <td style="padding:8px; color:var(--text-dim); font-size:12px;">
+              <?= e(date('d M Y', strtotime($ac['created_at']))) ?>
+            </td>
+            <td style="padding:8px;"><?= e($ac['member_name']) ?></td>
+            <td style="padding:8px;">
+              <?php if ($ac['project_id']): ?>
+                <a href="<?= e(BASE_URL) ?>public/projects/view.php?id=<?= (int)$ac['project_id'] ?>">
+                  <?= e($ac['project_title']) ?>
+                </a>
+              <?php else: ?>
+                <span class="pill">General Fund</span>
+              <?php endif; ?>
+            </td>
+            <td style="padding:8px; text-align:right; font-weight:600; color:var(--success);"><?= money($ac['amount']) ?></td>
+            <td style="padding:8px;">
+              <?= e(ucfirst($ac['method'])) ?>
+              <?php if ($ac['reference_no']): ?>
+                <div style="font-size:11px; color:var(--text-dim);"><?= e($ac['reference_no']) ?></div>
+              <?php endif; ?>
+            </td>
+            <td style="padding:8px; color:var(--text-dim); font-size:12px;">
+              <?= e($ac['verifier_name'] ?? '—') ?>
+              <?php if ((int)$ac['member_id'] === (int)($ac['verified_by'] ?? 0)): ?>
+                <span class="pill" style="font-size:10px; color:var(--warning);">Self-verified</span>
+              <?php endif; ?>
+            </td>
+            <td style="padding:8px;">
+              <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
+                 href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($ac['proof_image'])) ?>" target="_blank">
+                View Receipt
+              </a>
+            </td>
           </tr>
         <?php endforeach; ?>
         </tbody>

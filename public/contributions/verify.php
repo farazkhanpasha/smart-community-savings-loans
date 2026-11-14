@@ -5,6 +5,11 @@ require_once __DIR__ . '/../../includes/audit.php';
 
 $user = require_role(['super_admin', 'category_admin']);
 
+$scope = input('scope', 'all');
+if (!in_array($scope, ['all', 'direct'], true)) {
+    $scope = 'all';
+}
+
 if ($user['role'] === 'category_admin') {
     $projectIds = admin_project_ids((int)$user['id']);
     $pending    = contributions_all(['status' => 'pending', 'admin_project_ids' => $projectIds]);
@@ -12,15 +17,30 @@ if ($user['role'] === 'category_admin') {
         (int)$c['member_id'] !== (int)$user['id']
     ));
 } else {
-    // Super Admin handles general-fund contributions and the assigned Category Admin's
-    // own contribution to their project. Ordinary member project contributions stay
-    // with that project's Category Admin.
+    // Super Admin handles general-fund, unassigned/inactive-admin project contributions,
+    // Category Admins' own contributions, and can override/verify any project contribution.
+    $hasOtherSuper = has_other_active_super_admin((int)$user['id']);
     $allPending = contributions_all(['status' => 'pending']);
-    $pending = array_values(array_filter($allPending, static function (array $c) use ($user): bool {
-        if ((int)$c['member_id'] === (int)$user['id']) return false;
-        if ($c['project_id'] === null) return true; // General/Central Fund
-        return ($c['member_role'] ?? '') === 'category_admin'
-            && (int)$c['member_id'] === (int)($c['project_admin_id'] ?? 0);
+    $pending = array_values(array_filter($allPending, static function (array $c) use ($user, $hasOtherSuper, $scope): bool {
+        $hasActiveCatAdmin = project_has_active_category_admin($c);
+        $isOwn = (int)$c['member_id'] === (int)$user['id'];
+
+        if ($isOwn) {
+            if ($c['project_id'] !== null && $hasActiveCatAdmin && (int)$c['project_admin_id'] !== (int)$user['id']) {
+                return false;
+            }
+            if ($hasOtherSuper || empty($c['proof_image'])) {
+                return false;
+            }
+        }
+
+        if ($scope === 'direct') {
+            return $c['project_id'] === null
+                || !$hasActiveCatAdmin
+                || (int)$c['member_id'] === (int)($c['project_admin_id'] ?? 0);
+        }
+
+        return true;
     }));
 }
 
@@ -29,7 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id       = (int)input('id', 0);
     $decision = input('decision', '');
     $note     = input('note', '');
-    $redirect = BASE_URL . 'public/contributions/verify.php';
+    $redirect = BASE_URL . 'public/contributions/verify.php'
+        . ($user['role'] === 'super_admin' && $scope === 'direct' ? '?scope=direct' : '');
 
     $contrib = contribution_find($id);
     if (!$contrib) {
@@ -37,31 +58,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($redirect);
     }
 
-    // Category Admin can only verify contributions to THEIR projects
+    // Category Admin can only verify contributions to THEIR projects (never their own)
     if ($user['role'] === 'category_admin') {
         $myIds = admin_project_ids((int)$user['id']);
         if (!$contrib['project_id'] || !in_array((int)$contrib['project_id'], $myIds, true)) {
             flash('error', 'You can only verify contributions for your assigned projects.');
             redirect($redirect);
         }
-    } else {
-        // Super Admin may verify general-fund contributions, plus the assigned
-        // Category Admin's own contribution to that project. Other project
-        // contributions remain the assigned Category Admin's responsibility.
-        $isGeneralFund = $contrib['project_id'] === null;
-        $isAssignedAdminOwnContribution =
-            ($contrib['member_role'] ?? '') === 'category_admin'
-            && (int)$contrib['member_id'] === (int)($contrib['project_admin_id'] ?? 0);
-        if (!$isGeneralFund && !$isAssignedAdminOwnContribution) {
-            flash('error', 'Project contributions must be verified by the assigned Category Admin, except that the Super Admin can verify that Category Admin’s own contribution.');
+        if ((int)$contrib['member_id'] === (int)$user['id']) {
+            flash('error', 'You cannot verify your own contribution.');
             redirect($redirect);
         }
-    }
+    } else {
+        // Super Admin can verify General Fund, unassigned/inactive-admin projects,
+        // Category Admins' own contributions, and override any project contribution.
+        // Self-verification is allowed only for the sole active Super Admin with valid proof.
+        if ((int)$contrib['member_id'] === (int)$user['id']) {
+            $hasOtherSuper = has_other_active_super_admin((int)$user['id']);
+            $hasActiveOtherProjectAdmin = project_has_active_category_admin($contrib)
+                && (int)$contrib['project_admin_id'] !== (int)$user['id'];
+            $proofRel = ltrim(str_replace('\\', '/', (string)($contrib['proof_image'] ?? '')), '/');
+            $proofExists = $proofRel !== ''
+                && !str_contains($proofRel, '..')
+                && is_file(UPLOAD_PATH . str_replace('/', DIRECTORY_SEPARATOR, $proofRel));
 
-    // NO ONE can verify their own contribution
-    if ((int)$contrib['member_id'] === (int)$user['id']) {
-        flash('error', 'You cannot verify your own contribution.');
-        redirect($redirect);
+            if ($hasOtherSuper || $hasActiveOtherProjectAdmin || !$proofExists) {
+                flash('error', 'You cannot verify your own contribution (another admin is available to verify it, or proof is missing).');
+                redirect($redirect);
+            }
+        }
     }
 
     if (!in_array($decision, ['verified','rejected'], true)) {
@@ -77,7 +102,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', 'This contribution has already been processed. Refresh the page and try again.');
         redirect($redirect);
     }
-    audit('contribution.' . $decision, 'contribution', $id, ['note' => $note]);
+    $isSelfVerified = (int)$contrib['member_id'] === (int)$user['id'];
+    $isAdminOverride = $user['role'] === 'super_admin'
+        && project_has_active_category_admin($contrib)
+        && (int)$contrib['member_id'] !== (int)($contrib['project_admin_id'] ?? 0)
+        && !$isSelfVerified;
+    audit('contribution.' . $decision, 'contribution', $id, [
+        'note'           => $note,
+        'self_verified'  => $isSelfVerified ? 1 : 0,
+        'admin_override' => $isAdminOverride ? 1 : 0,
+    ]);
 
     require_once __DIR__ . '/../../includes/notifications_repo.php';
     if ($decision === 'verified') {
@@ -108,11 +142,19 @@ require __DIR__ . '/../../includes/header.php';
 <h1>Contributions to Verify</h1>
 <p style="color:var(--text-dim);">
   <?= $user['role'] === 'super_admin'
-      ? 'Showing pending general-fund contributions and assigned Category Admins’ own contributions to their projects. Other project contributions stay with the assigned Category Admin.'
+      ? 'Verify General Fund contributions, projects without an active Category Admin, Category Admins’ own contributions, or override any project contribution.'
       : 'Showing pending contributions for your assigned projects, excluding your own contributions.' ?>
 </p>
 
 <div class="card">
+  <?php if ($user['role'] === 'super_admin'): ?>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
+      <strong>View:</strong>
+      <a class="btn <?= $scope === 'all' ? 'btn-primary' : 'btn-ghost' ?>" href="verify.php">All Pending</a>
+      <a class="btn <?= $scope === 'direct' ? 'btn-primary' : 'btn-ghost' ?>" href="?scope=direct">Direct Queue (General &amp; Unassigned)</a>
+    </div>
+  <?php endif; ?>
+
   <?php if (empty($pending)): ?>
     <p style="color:var(--text-dim);">Nothing pending. 🎉</p>
   <?php else: ?>
@@ -137,11 +179,21 @@ require __DIR__ . '/../../includes/header.php';
               </td>
               <td style="padding:8px;">
                 <?= e($c['member_name']) ?>
+                <?php if ((int)$c['member_id'] === (int)$user['id']): ?>
+                  <div><span class="pill" style="color:var(--warning);">Your contribution (proof visible to community)</span></div>
+                <?php endif; ?>
                 <div style="font-size:11px; color:var(--text-dim);"><?= e($c['member_email']) ?></div>
               </td>
               <td style="padding:8px;">
                 <?php if ($c['project_id']): ?>
                   <?= e($c['project_title']) ?>
+                  <?php if (!project_has_active_category_admin($c)): ?>
+                    <div style="font-size:11px; color:var(--warning);">No active Category Admin</div>
+                  <?php elseif ((int)$c['member_id'] === (int)($c['project_admin_id'] ?? 0)): ?>
+                    <div style="font-size:11px; color:var(--primary);">Category Admin's own contribution</div>
+                  <?php elseif ($user['role'] === 'super_admin'): ?>
+                    <div style="font-size:11px; color:var(--text-dim);">Assigned to: <?= e($c['project_admin_name']) ?></div>
+                  <?php endif; ?>
                 <?php else: ?>
                   <span class="pill">General Fund</span>
                 <?php endif; ?>
@@ -159,7 +211,7 @@ require __DIR__ . '/../../includes/header.php';
               </td>
               <td style="padding:8px;">
                 <form method="post" style="display:flex; gap:6px; flex-wrap:wrap;"
-                      onsubmit="return this.reject_note.value || !this.decision.value.includes('reject') || confirm('Reject without a reason?');">
+                      onsubmit="if (event.submitter && event.submitter.value === 'rejected' && !this.elements.note.value.trim()) { alert('Please provide a reason when rejecting.'); this.elements.note.focus(); return false; } return true;">
                   <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
                   <input class="form-control" type="text" name="note" placeholder="reason (if rejecting)"
                          style="padding:4px 8px; font-size:12px; width:160px;">

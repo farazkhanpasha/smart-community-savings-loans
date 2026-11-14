@@ -15,6 +15,7 @@ $presetProjectId = (int)input('project_id', 0);
 $projects = projects_all();
 // Filter out cancelled/completed projects from the dropdown
 $projects = array_filter($projects, fn($p) => in_array($p['status'], ['open','ongoing'], true));
+$openProjectIds = array_values(array_map(static fn(array $p): int => (int)$p['id'], $projects));
 
 $errors = [];
 $old = [
@@ -32,6 +33,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['note']         = input('note', '');
     $old['project_id']   = input('project_id', '');
 
+    if ($old['project_id'] !== '') {
+        if (!ctype_digit((string)$old['project_id']) || !in_array((int)$old['project_id'], $openProjectIds, true)) {
+            $errors[] = 'Please select an open or ongoing project (or General Fund).';
+        }
+    }
     if (!is_numeric($old['amount']) || (float)$old['amount'] <= 0) {
         $errors[] = 'Amount must be a positive number.';
     }
@@ -65,11 +71,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             require_once __DIR__ . '/../../includes/notifications_repo.php';
 
             $projId = $old['project_id'] ? (int)$old['project_id'] : null;
+            $contribRow = contribution_find($id);
 
             if ($projId) {
-                // Project contribution → notify that project's Category Admin
                 $proj = projects_find($projId);
-                if ($proj && $proj['category_admin_id'] && (int)$proj['category_admin_id'] !== (int)$user['id']) {
+                $hasActiveCatAdmin = $contribRow && project_has_active_category_admin($contribRow);
+
+                if ($proj && $hasActiveCatAdmin && (int)$proj['category_admin_id'] !== (int)$user['id']) {
+                    // Assigned active Category Admin handles ordinary member contributions
                     notify(
                         (int)$proj['category_admin_id'],
                         'New contribution awaiting verification',
@@ -77,16 +86,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $proj['title'] . '". Review it in Verify Contributions.',
                         BASE_URL . 'public/contributions/verify.php'
                     );
-                }
-
-                // Only escalate the assigned Category Admin's own contribution.
-                // Ordinary member contributions remain the Category Admin's responsibility.
-                if ($proj && (int)($proj['category_admin_id'] ?? 0) === (int)$user['id']) {
+                } elseif ($proj) {
+                    // Unassigned/inactive-admin project OR the assigned Category Admin's own contribution → notify Super Admins
+                    $notifyTitle = !$hasActiveCatAdmin
+                        ? 'Project contribution awaiting Super Admin review'
+                        : 'Category Admin contribution awaiting verification';
+                    $notifyBody = !$hasActiveCatAdmin
+                        ? $user['full_name'] . ' contributed ' . money((float)$old['amount']) .
+                          ' to "' . $proj['title'] . '" (no active Category Admin assigned).'
+                        : $user['full_name'] . ' submitted ' . money((float)$old['amount']) .
+                          ' to their assigned project, "' . $proj['title'] . '". Super Admin verification is required.';
                     notify_role(
                         'super_admin',
-                        'Category Admin contribution awaiting verification',
-                        $user['full_name'] . ' submitted ' . money((float)$old['amount']) .
-                        ' to their assigned project, "' . $proj['title'] . '". Super Admin verification is required.',
+                        $notifyTitle,
+                        $notifyBody,
                         BASE_URL . 'public/contributions/verify.php'
                     );
                 }

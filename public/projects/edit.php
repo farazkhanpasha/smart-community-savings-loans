@@ -13,6 +13,7 @@ if (!$project) {
     redirect(BASE_URL . 'public/projects/manage.php');
 }
 
+$oldStatus = $project['status'];
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -27,12 +28,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($data['title'] === '')  $errors[] = 'Title is required.';
     if (!is_numeric($data['target_amount']) || (float)$data['target_amount'] < 0)
         $errors[] = 'Target amount must be a positive number.';
-    if (!in_array($data['status'], ['open','ongoing','completed','cancelled'], true))
+    if (!in_array($data['status'], ['open','ongoing','completed','cancelled'], true)) {
         $errors[] = 'Invalid status.';
+    } elseif ($oldStatus === 'completed' && $data['status'] !== 'completed') {
+        $errors[] = 'Completed projects have already been settled and cannot be reopened.';
+    } elseif ($oldStatus !== 'completed' && $data['status'] === 'completed') {
+        $errors[] = 'To complete a project, use "Settle & Close Project" so remaining funds are returned to the Central Fund.';
+    } elseif ($data['status'] === 'cancelled' && $oldStatus !== 'cancelled') {
+        $fin = project_financials($id);
+        if ((float)$fin['available'] > 0.001) {
+            $errors[] = 'Cannot cancel a project with remaining available funds (' . money((float)$fin['available']) . '). Use "Settle & Close Project" first to return funds to the Central Fund.';
+        }
+    }
 
     if (!$errors) {
-        // Capture OLD state BEFORE we touch anything
-        $oldStatus  = $project['status'];
+        // Capture OLD admin state BEFORE we touch anything
         $oldAdminId = (int)($project['category_admin_id'] ?? 0);
 
         // If a member is being assigned, promote them to category_admin
@@ -146,11 +156,22 @@ require __DIR__ . '/../../includes/header.php';
       </div>
       <div class="form-group">
         <label>Status</label>
-        <select class="form-control" name="status">
-          <?php foreach (['open','ongoing','completed','cancelled'] as $s): ?>
-            <option value="<?= $s ?>" <?= $project['status']===$s?'selected':'' ?>><?= $s ?></option>
-          <?php endforeach; ?>
-        </select>
+        <?php if ($oldStatus === 'completed'): ?>
+          <select class="form-control" name="status">
+            <option value="completed" selected>completed (settled)</option>
+          </select>
+          <div class="form-help">This project is settled and completed; its status is locked.</div>
+        <?php else: ?>
+          <select class="form-control" name="status">
+            <?php foreach (['open','ongoing','cancelled'] as $s): ?>
+              <option value="<?= $s ?>" <?= $project['status'] === $s ? 'selected' : '' ?>><?= $s ?></option>
+            <?php endforeach; ?>
+          </select>
+          <div class="form-help">
+            To mark as <b>completed</b> and return leftover funds, use
+            <a href="settle.php?id=<?= (int)$project['id'] ?>">Settle &amp; Close Project</a>.
+          </div>
+        <?php endif; ?>
       </div>
     </div>
     <button class="btn btn-primary" type="submit">Save changes</button>

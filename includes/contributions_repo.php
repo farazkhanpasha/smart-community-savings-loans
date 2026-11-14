@@ -9,10 +9,14 @@ function contributions_all(array $filters = []): array
                    u.role       AS member_role,
                    p.title      AS project_title,
                    p.category_admin_id AS project_admin_id,
+                   pa.full_name AS project_admin_name,
+                   pa.role      AS project_admin_role,
+                   pa.status    AS project_admin_status,
                    v.full_name  AS verifier_name
             FROM contributions c
             JOIN users u      ON u.id = c.member_id
             LEFT JOIN projects p ON p.id = c.project_id
+            LEFT JOIN users pa   ON pa.id = p.category_admin_id
             LEFT JOIN users v    ON v.id = c.verified_by
             WHERE 1=1';
     $args = [];
@@ -57,10 +61,13 @@ function contribution_find(int $id): ?array
 {
     $stmt = db()->prepare(
         'SELECT c.*, u.full_name AS member_name, u.role AS member_role,
-                p.title AS project_title, p.category_admin_id AS project_admin_id
+                p.title AS project_title, p.category_admin_id AS project_admin_id,
+                pa.full_name AS project_admin_name, pa.role AS project_admin_role,
+                pa.status AS project_admin_status
          FROM contributions c
          JOIN users u ON u.id = c.member_id
          LEFT JOIN projects p ON p.id = c.project_id
+         LEFT JOIN users pa ON pa.id = p.category_admin_id
          WHERE c.id = ? LIMIT 1'
     );
     $stmt->execute([$id]);
@@ -99,19 +106,48 @@ function contribution_verify(int $id, int $adminId, string $decision, ?string $n
     return $stmt->rowCount() > 0;
 }
 
-function contributions_pending_count(?array $projectIds = null): int
+function contributions_pending_count(?array $projectIds = null, ?int $userId = null): int
 {
-    $sql = 'SELECT COUNT(*) FROM contributions WHERE status = "pending"';
-    $args = [];
+    if ($userId === null && !empty($_SESSION['user']['id'])) {
+        $userId = (int)$_SESSION['user']['id'];
+    }
+
     if ($projectIds !== null) {
         $ids = array_map('intval', $projectIds);
         if (!$ids) return 0;
         $place = implode(',', array_fill(0, count($ids), '?'));
-        $sql .= " AND project_id IN ($place)";
+        $sql = "SELECT COUNT(*) FROM contributions WHERE status = 'pending' AND project_id IN ($place)";
         $args = $ids;
+        if ($userId !== null && $userId > 0) {
+            $sql .= ' AND member_id <> ?';
+            $args[] = $userId;
+        }
+        $stmt = db()->prepare($sql);
+        $stmt->execute($args);
+        return (int)$stmt->fetchColumn();
     }
-    $stmt = db()->prepare($sql);
-    $stmt->execute($args);
+
+    if ($userId !== null && $userId > 0) {
+        $hasOtherSuper = has_other_active_super_admin($userId);
+        $allPending    = contributions_all(['status' => 'pending']);
+        $verifiable    = array_filter($allPending, static function (array $c) use ($userId, $hasOtherSuper): bool {
+            $hasActiveCatAdmin = project_has_active_category_admin($c);
+            $isOwn = (int)$c['member_id'] === $userId;
+            if ($isOwn) {
+                if ($c['project_id'] !== null && $hasActiveCatAdmin && (int)$c['project_admin_id'] !== $userId) {
+                    return false;
+                }
+                if ($hasOtherSuper || empty($c['proof_image'])) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        return count($verifiable);
+    }
+
+    $stmt = db()->prepare('SELECT COUNT(*) FROM contributions WHERE status = "pending"');
+    $stmt->execute();
     return (int)$stmt->fetchColumn();
 }
 
@@ -134,4 +170,21 @@ function member_contribution_totals(int $memberId): array
     );
     $stmt->execute([$memberId]);
     return $stmt->fetch() ?: ['verified' => 0, 'pending' => 0, 'total_count' => 0];
+}
+
+function project_has_active_category_admin(array $contribRow): bool
+{
+    return !empty($contribRow['project_id'])
+        && !empty($contribRow['project_admin_id'])
+        && ($contribRow['project_admin_role'] ?? '') === 'category_admin'
+        && ($contribRow['project_admin_status'] ?? '') === 'active';
+}
+
+function has_other_active_super_admin(int $excludeUserId): bool
+{
+    $stmt = db()->prepare(
+        'SELECT COUNT(*) FROM users WHERE role = "super_admin" AND status = "active" AND id <> ?'
+    );
+    $stmt->execute([$excludeUserId]);
+    return (int)$stmt->fetchColumn() > 0;
 }

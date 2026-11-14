@@ -96,10 +96,11 @@ function project_financials(int $projectId): array
     $surplusTransferred = (float)$stmt->fetchColumn();
 
     return [
-        'contributions' => $contributions,
-        'allocations'   => $allocations,
-        'expenses'      => $expenses,
-        'available'     => $contributions + $allocations - $expenses - $surplusTransferred,
+        'contributions'       => $contributions,
+        'allocations'         => $allocations,
+        'expenses'            => $expenses,
+        'surplus_transferred' => $surplusTransferred,
+        'available'           => $contributions + $allocations - $expenses - $surplusTransferred,
     ];
 }
 
@@ -128,6 +129,19 @@ function surplus_transferred_total(): float
     return (float)db()->query(
         'SELECT COALESCE(SUM(amount),0) FROM project_surplus'
     )->fetchColumn();
+}
+
+function project_surplus_for_project(int $projectId): array
+{
+    $stmt = db()->prepare(
+        'SELECT ps.*, u.full_name AS admin_name
+         FROM project_surplus ps
+         JOIN users u ON u.id = ps.recorded_by
+         WHERE ps.project_id = ?
+         ORDER BY ps.created_at ASC, ps.id ASC'
+    );
+    $stmt->execute([$projectId]);
+    return $stmt->fetchAll();
 }
 
 function project_surplus_position(int $projectId): array

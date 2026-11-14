@@ -48,16 +48,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (count($old['guarantor_ids']) > 3) {
         $errors[] = 'You can select at most 3 guarantors.';
     }
+    if (count($old['guarantor_ids']) !== count(array_unique($old['guarantor_ids']))) {
+        $errors[] = 'Please select distinct guarantors.';
+    }
     if (in_array((int)$user['id'], $old['guarantor_ids'], true)) {
         $errors[] = 'You cannot be your own guarantor.';
     }
 
-    // Validate each guarantor exists, is active
+    // Validate each guarantor exists, is active, and is an eligible member/category_admin
     if (!$errors) {
         $place = implode(',', array_fill(0, count($old['guarantor_ids']), '?'));
         $stmt = db()->prepare(
             "SELECT id FROM users
-             WHERE id IN ($place) AND status = 'active' AND id <> ?"
+             WHERE id IN ($place)
+               AND status = 'active'
+               AND role IN ('member', 'category_admin')
+               AND id <> ?"
         );
         $stmt->execute(array_merge($old['guarantor_ids'], [$user['id']]));
         $valid = array_map('intval', array_column($stmt->fetchAll(), 'id'));
@@ -76,45 +82,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // Create the loan
+    // Create the loan + guarantors atomically inside one database transaction
     if (!$errors) {
-        $loanId = loan_create([
-            'member_id'     => (int)$user['id'],
-            'amount'        => (float)$old['amount'],
-            'reason'        => trim($old['reason']),
-            'document_path' => $docPath,
-        ]);
+        $loanId = 0;
+        try {
+            $loanId = loan_create([
+                'member_id'     => (int)$user['id'],
+                'amount'        => (float)$old['amount'],
+                'reason'        => trim($old['reason']),
+                'document_path' => $docPath,
+                'guarantor_ids' => $old['guarantor_ids'],
+            ]);
+        } catch (Throwable $e) {
+            if ($docPath && is_file(UPLOAD_PATH . $docPath)) {
+                @unlink(UPLOAD_PATH . $docPath);
+            }
+            $errors[] = 'Could not submit loan application: ' . $e->getMessage();
+        }
 
+        // Only send notifications and write audit records after successful commit.
+        // Handle notification/audit failures separately so a committed loan is never reported as failed.
+        if ($loanId > 0) {
+            try {
                 require_once __DIR__ . '/../../includes/notifications_repo.php';
-        notify_role(
-            'super_admin',
-            'New loan application',
-            $user['full_name'] . ' submitted a loan application for ' . money((float)$old['amount']) . '. Review it after guarantor responses.',
-            BASE_URL . 'public/loans/manage.php'
-        );
+                notify_role(
+                    'super_admin',
+                    'New loan application',
+                    $user['full_name'] . ' submitted a loan application for ' . money((float)$old['amount']) . '. Review it after guarantor responses.',
+                    BASE_URL . 'public/loans/manage.php'
+                );
 
-        foreach ($old['guarantor_ids'] as $gid) {
-            loan_add_guarantor($loanId, (int)$gid);
+                // Notify each guarantor — link to their "My Loans" page where pending requests are visible
+                foreach ($old['guarantor_ids'] as $gid) {
+                    notify(
+                        (int)$gid,
+                        'New guarantor request',
+                        'You have been requested as a guarantor for ' . $user['full_name'] .
+                        '\'s loan of ' . money((float)$old['amount']) . '.',
+                        BASE_URL . 'public/loans/list.php#guarantor-requests'
+                    );
+                }
+            } catch (Throwable $e) {
+                error_log('Notification error after loan creation #' . $loanId . ': ' . $e->getMessage());
+            }
+
+            try {
+                audit('loan.create', 'loan', $loanId, [
+                    'amount'     => $old['amount'],
+                    'guarantors' => $old['guarantor_ids'],
+                    'has_doc'    => $docPath ? 1 : 0,
+                ]);
+            } catch (Throwable $e) {
+                error_log('Audit error after loan creation #' . $loanId . ': ' . $e->getMessage());
+            }
+
+            flash('success', 'Loan application submitted. Waiting for guarantor responses.');
+            redirect(BASE_URL . 'public/loans/view.php?id=' . $loanId);
         }
-        // Notify each guarantor — link to their "My Loans" page where pending requests are visible
-        foreach ($old['guarantor_ids'] as $gid) {
-            notify(
-                (int)$gid,
-                'New guarantor request',
-                'You have been requested as a guarantor for ' . $user['full_name'] .
-                '\'s loan of ' . money((float)$old['amount']) . '.',
-                BASE_URL . 'public/loans/list.php#guarantor-requests'
-            );
-        }
-
-        audit('loan.create', 'loan', $loanId, [
-            'amount'     => $old['amount'],
-            'guarantors' => $old['guarantor_ids'],
-            'has_doc'    => $docPath ? 1 : 0,
-        ]);
-
-        flash('success', 'Loan application submitted. Waiting for guarantor responses.');
-        redirect(BASE_URL . 'public/loans/view.php?id=' . $loanId);
     }
 }
 

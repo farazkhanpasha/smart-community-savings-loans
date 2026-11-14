@@ -7,16 +7,45 @@ if ($relative === '' || str_contains($relative, '..') || str_starts_with($relati
 }
 $pdo = db(); $uid = (int)$user['id']; $role = (string)$user['role']; $allowed = false; $found = false;
 
-$stmt = $pdo->prepare('SELECT c.member_id, c.project_id, p.category_admin_id FROM contributions c LEFT JOIN projects p ON p.id=c.project_id WHERE c.proof_image=? LIMIT 1');
+$stmt = $pdo->prepare(
+    'SELECT c.member_id, c.project_id, c.verified_by, c.status, u.role AS member_role, p.category_admin_id
+     FROM contributions c
+     JOIN users u ON u.id = c.member_id
+     LEFT JOIN projects p ON p.id = c.project_id
+     WHERE c.proof_image = ? LIMIT 1'
+);
 $stmt->execute([$relative]);
-if ($r = $stmt->fetch()) { $found=true; $allowed = $role==='super_admin' || (int)$r['member_id']===$uid || ($role==='category_admin' && (int)($r['category_admin_id'] ?? 0)===$uid); }
+if ($r = $stmt->fetch()) {
+    $found = true;
+    $isPublicAdminProof = $r['status'] === 'verified'
+        && ($r['member_role'] === 'super_admin' || (int)$r['member_id'] === (int)($r['verified_by'] ?? 0));
+    $allowed = $role === 'super_admin'
+        || (int)$r['member_id'] === $uid
+        || ($role === 'category_admin' && (int)($r['category_admin_id'] ?? 0) === $uid)
+        || $isPublicAdminProof;
+}
 if (!$found) {
     $stmt = $pdo->prepare('SELECT e.submitted_by, e.project_id, p.category_admin_id FROM expenses e JOIN projects p ON p.id=e.project_id WHERE e.proof_image=? LIMIT 1'); $stmt->execute([$relative]);
     if ($r=$stmt->fetch()) { $found=true; $allowed=$role==='super_admin' || (int)$r['submitted_by']===$uid || ($role==='category_admin' && (int)$r['category_admin_id']===$uid); }
 }
 if (!$found) {
-    $stmt = $pdo->prepare('SELECT l.member_id FROM loans l WHERE l.document_path=? LIMIT 1'); $stmt->execute([$relative]);
-    if ($r=$stmt->fetch()) { $found=true; $allowed=$role==='super_admin' || (int)$r['member_id']===$uid; }
+    $stmt = $pdo->prepare(
+        'SELECT l.id, l.member_id,
+                EXISTS (
+                    SELECT 1 FROM loan_guarantors g
+                    WHERE g.loan_id = l.id AND g.guarantor_id = ?
+                ) AS is_guarantor
+         FROM loans l
+         WHERE l.document_path = ?
+         LIMIT 1'
+    );
+    $stmt->execute([$uid, $relative]);
+    if ($r = $stmt->fetch()) {
+        $found   = true;
+        $allowed = $role === 'super_admin'
+            || (int)$r['member_id'] === $uid
+            || (int)$r['is_guarantor'] === 1;
+    }
 }
 if (!$found) {
     $stmt = $pdo->prepare('SELECT l.member_id FROM loan_repayments r JOIN loans l ON l.id=r.loan_id WHERE r.proof_image=? LIMIT 1'); $stmt->execute([$relative]);

@@ -3,7 +3,15 @@
  * Application-wide constants.
  * Load this before anything else touches the DB or filesystem.
  */
+// Load environment variables from .env
+$autoload = dirname(__DIR__) . '/vendor/autoload.php';
 
+if (is_file($autoload)) {
+    require_once $autoload;
+
+    $dotenv = Dotenv\Dotenv::createUnsafeImmutable(dirname(__DIR__));
+    $dotenv->safeLoad();
+}
 // ---------- App identity ----------
 define('APP_NAME', 'Smart Community Savings & Micro-Loan System');
 define('APP_VERSION', '1.0.0');

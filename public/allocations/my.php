@@ -7,10 +7,6 @@ require_once __DIR__ . '/../../includes/contributions_repo.php';
 $user = require_role('category_admin');
 
 $myIds = admin_project_ids((int)$user['id']);
-if (!$myIds) {
-    flash('info', 'You have not been assigned to any projects yet.');
-    redirect(BASE_URL . 'public/dashboard.php');
-}
 
 // Load all projects for filter dropdown
 $allProjects = projects_all();

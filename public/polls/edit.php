@@ -12,33 +12,49 @@ if (!$poll) {
     redirect(BASE_URL . 'public/polls/list.php');
 }
 
-$options   = poll_options($id);
-$hasVotes  = poll_has_votes($id);
+$options         = poll_options($id);
+$existingOptions = array_values(array_map(static fn(array $o): string => trim((string)$o['option_text']), $options));
+$hasVotes        = poll_has_votes($id);
 
 $errors = [];
 $old = [
     'question'    => $poll['question'],
     'description' => $poll['description'] ?? '',
-    'options'     => array_map(fn($o) => $o['option_text'], $options),
+    'options'     => $existingOptions,
     'closes_at'   => $poll['closes_at'] ? date('Y-m-d\TH:i', strtotime($poll['closes_at'])) : '',
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $hasVotes           = poll_has_votes($id);
     $old['question']    = input('question', '');
     $old['description'] = input('description', '');
-    $old['options']     = array_map('trim', $_POST['options'] ?? []);
     $old['closes_at']   = input('closes_at', '');
 
-    if (mb_strlen($old['question']) < 5)  $errors[] = 'Question must be at least 5 characters.';
-    $validOptions = array_values(array_filter($old['options'], fn($o) => $o !== ''));
-    if (count($validOptions) < 2)          $errors[] = 'At least 2 options are required.';
-    if (count($validOptions) > 10)         $errors[] = 'At most 10 options allowed.';
+    $rawOptions       = is_array($_POST['options'] ?? null) ? $_POST['options'] : [];
+    $submittedOptions = array_map(static fn($o): string => is_string($o) ? trim($o) : '', $rawOptions);
+    $validOptions     = array_values(array_filter($submittedOptions, static fn(string $o): bool => $o !== ''));
+
+    if (mb_strlen($old['question']) < 5) $errors[] = 'Question must be at least 5 characters.';
+
+    if ($hasVotes) {
+        if (isset($_POST['options']) && $validOptions !== $existingOptions) {
+            $errors[] = 'Poll options cannot be changed after votes have been cast. Close this poll and create a new one if you need different options.';
+        }
+        $old['options'] = $existingOptions;
+        $validOptions   = $existingOptions;
+    } else {
+        $old['options'] = $submittedOptions;
+        if (count($validOptions) < 2)  $errors[] = 'At least 2 options are required.';
+        if (count($validOptions) > 10) $errors[] = 'At most 10 options allowed.';
+    }
 
     if (!$errors) {
         $closesAt = $old['closes_at'] ? date('Y-m-d H:i:s', strtotime($old['closes_at'])) : null;
 
         poll_update($id, $old['question'], $old['description'], $closesAt);
-        poll_replace_options($id, $validOptions);
+        if (!$hasVotes && $validOptions !== $existingOptions) {
+            poll_replace_options($id, $validOptions);
+        }
 
         audit('poll.update', 'poll', $id, ['question' => $old['question']]);
         flash('success', 'Poll updated.');
@@ -53,12 +69,10 @@ require __DIR__ . '/../../includes/header.php';
 <h1>Edit Poll</h1>
 
 <?php if ($hasVotes): ?>
-  <div class="alert alert-error">
-    ⚠️ <b>Warning:</b> This poll already has votes. Changing the options will
-    <b>permanently delete all existing votes</b>, because votes are tied to specific options.
-    If you just want to fix a typo in the question, you can edit the question safely.
-    <br><br>
-    If you want to keep votes, <b>create a new poll instead</b> and close this one.
+  <div class="alert alert-info">
+    ℹ️ <b>Note:</b> This poll already has votes, so its options are locked to preserve existing votes.
+    You can safely edit the question, description, or closing time.
+    If you need different options, <b>create a new poll instead</b> and close this one.
   </div>
 <?php endif; ?>
 
@@ -85,15 +99,22 @@ require __DIR__ . '/../../includes/header.php';
         <?php foreach ($old['options'] as $i => $opt): ?>
           <div style="display:flex; gap:8px; margin-bottom:8px;" class="option-row">
             <input class="form-control" type="text" name="options[]"
-                   value="<?= e($opt) ?>" placeholder="Option <?= $i + 1 ?>">
-            <button type="button" class="btn btn-ghost"
-                    style="padding:6px 12px; white-space:nowrap;"
-                    onclick="removeOption(this);">✕</button>
+                   value="<?= e($opt) ?>" placeholder="Option <?= $i + 1 ?>"
+                   <?= $hasVotes ? 'readonly style="opacity:0.7; cursor:not-allowed;"' : '' ?>>
+            <?php if (!$hasVotes): ?>
+              <button type="button" class="btn btn-ghost"
+                      style="padding:6px 12px; white-space:nowrap;"
+                      onclick="removeOption(this);">✕</button>
+            <?php endif; ?>
           </div>
         <?php endforeach; ?>
       </div>
-      <button type="button" class="btn btn-ghost" onclick="addOption()">+ Add option</button>
-      <div class="form-help">Minimum 2, maximum 10.</div>
+      <?php if ($hasVotes): ?>
+        <div class="form-help">Options are locked because votes have already been cast.</div>
+      <?php else: ?>
+        <button type="button" class="btn btn-ghost" onclick="addOption()">+ Add option</button>
+        <div class="form-help">Minimum 2, maximum 10.</div>
+      <?php endif; ?>
     </div>
 
     <div class="form-group">

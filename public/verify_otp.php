@@ -31,11 +31,12 @@ $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    // Resend
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
     if (input('action') === 'resend') {
-        $resendKey = 'otp-resend:' . $userId;
-        if (!auth_rate_consume_many([[$resendKey, 3, 900]])) {
+        // Resend ONLY — never fall through into OTP verification
+        $resendKey   = 'otp-resend:' . $userId;
+        $resendIpKey = 'otp-resend-ip:' . $ip;
+        if (!auth_rate_consume_many([[$resendKey, 3, 900], [$resendIpKey, 10, 900]])) {
             $errors[] = 'Too many resend requests. Try again in 15 minutes.';
         } else {
             $code = generate_and_store_otp($userId);
@@ -43,29 +44,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('info', 'If delivery is configured, a new code has been sent.');
             redirect(BASE_URL . 'public/verify_otp.php');
         }
-    }
-
-    // Verify
-    $otp = input('otp', '');
-    $attemptKey = 'otp-verify:' . $userId;
-    if (!auth_rate_consume_many([[$attemptKey, 5, 900]])) {
-        db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?')->execute([$userId]);
-        $errors[] = 'Too many incorrect codes. Request a new code.';
-    } elseif (!preg_match('/^\d{6}$/', $otp)) {
-        if (!auth_rate_check($attemptKey, 5, 900)) {
-            db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?')->execute([$userId]);
-        }
-        $errors[] = 'Please enter the 6-digit code.';
-    } elseif (verify_otp($userId, $otp)) {
-        auth_rate_clear($attemptKey);
-        unset($_SESSION['pending_otp_user_id']);
-        flash('success', 'Email verified! Your account is now awaiting admin approval.');
-        redirect(BASE_URL . 'public/login.php');
     } else {
-        if (!auth_rate_check($attemptKey, 5, 900)) {
+        // Verify
+        $otp = input('otp', '');
+        $attemptKey = 'otp-verify:' . $userId;
+        if (!auth_rate_consume_many([[$attemptKey, 5, 900]])) {
             db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?')->execute([$userId]);
+            $errors[] = 'Too many incorrect codes. Request a new code.';
+        } elseif (!preg_match('/^\d{6}$/', $otp)) {
+            if (!auth_rate_check($attemptKey, 5, 900)) {
+                db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?')->execute([$userId]);
+            }
+            $errors[] = 'Please enter the 6-digit code.';
+        } elseif (verify_otp($userId, $otp)) {
+            auth_rate_clear($attemptKey);
+            unset($_SESSION['pending_otp_user_id']);
+            flash('success', 'Email verified! Your account is now awaiting admin approval.');
+            redirect(BASE_URL . 'public/login.php');
+        } else {
+            if (!auth_rate_check($attemptKey, 5, 900)) {
+                db()->prepare('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?')->execute([$userId]);
+            }
+            $errors[] = 'Invalid or expired code. Try again or resend.';
         }
-        $errors[] = 'Invalid or expired code. Try again or resend.';
     }
 }
 

@@ -13,7 +13,13 @@ if (!$poll) {
 
 $isClosed = !$poll['is_active'] || ($poll['closes_at'] && strtotime($poll['closes_at']) <= time());
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isClosed) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['role'] === 'super_admin' && input('action') === 'toggle') {
+    poll_toggle_active($id);
+    flash('success', 'Poll status toggled.');
+    redirect(BASE_URL . 'public/polls/view.php?id=' . $id);
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isClosed && input('action') !== 'toggle') {
     $optionId = (int)input('option_id', 0);
     if (poll_user_vote($id, (int)$user['id']) !== null) {
         flash('error', 'You have already voted.');
@@ -22,12 +28,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isClosed) {
     } else {
         flash('error', 'Could not record your vote.');
     }
-    redirect(BASE_URL . 'public/polls/view.php?id=' . $id);
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['role'] === 'super_admin' && input('action') === 'toggle') {
-    poll_toggle_active($id);
-    flash('success', 'Poll status toggled.');
     redirect(BASE_URL . 'public/polls/view.php?id=' . $id);
 }
 

@@ -165,6 +165,23 @@ function handle_upload(array $file, string $subfolder): string
  * File-locked rate limiter for small single-server deployments.
  * Keys are hashed; the store lives outside the uploads directory and is denied by .htaccess.
  */
+function _auth_rate_is_expired($entry, int $now, int $defaultWindow = 900): bool
+{
+    if (!is_array($entry)) {
+        return true;
+    }
+    $until = (int)($entry['until'] ?? 0);
+    if ($until > $now) {
+        return false;
+    }
+    if ($until > 0 && $until <= $now) {
+        return true;
+    }
+    $window = max(1, (int)($entry['window'] ?? $defaultWindow));
+    $first  = (int)($entry['first'] ?? 0);
+    return ($first + $window) <= $now;
+}
+
 function auth_rate_state(string $key, int $windowSeconds = 900): array
 {
     $dir = BASE_PATH . 'storage' . DIRECTORY_SEPARATOR;
@@ -180,11 +197,18 @@ function auth_rate_state(string $key, int $windowSeconds = 900): array
         $data = json_decode($raw ?: '{}', true);
         if (!is_array($data)) $data = [];
         $now = time();
+        $defaultPurgeWindow = max(900, $windowSeconds);
         foreach ($data as $k => $v) {
-            if (!is_array($v) || (int)($v['first'] ?? 0) + $windowSeconds < $now) unset($data[$k]);
+            if (_auth_rate_is_expired($v, $now, $defaultPurgeWindow)) {
+                unset($data[$k]);
+            }
         }
-        $entry = $data[hash('sha256', $key)] ?? ['count' => 0, 'first' => $now, 'until' => 0];
-        if ((int)$entry['first'] + $windowSeconds <= $now) $entry = ['count' => 0, 'first' => $now, 'until' => 0];
+        $hash  = hash('sha256', $key);
+        $entry = $data[$hash] ?? ['count' => 0, 'first' => $now, 'until' => 0];
+        if (_auth_rate_is_expired($entry, $now, $windowSeconds)) {
+            $entry = ['count' => 0, 'first' => $now, 'until' => 0];
+            unset($data[$hash]);
+        }
         ftruncate($fp, 0); rewind($fp); fwrite($fp, json_encode($data, JSON_UNESCAPED_SLASHES)); fflush($fp);
         return $entry;
     } finally { flock($fp, LOCK_UN); fclose($fp); }
@@ -221,16 +245,20 @@ function auth_rate_consume_many(array $limits): bool
             $maxWindow = max($maxWindow, (int)($limit[2] ?? 900));
         }
         foreach ($data as $hash => $entry) {
-            if (!is_array($entry) || (int)($entry['first'] ?? 0) + $maxWindow < $now) unset($data[$hash]);
+            if (_auth_rate_is_expired($entry, $now, $maxWindow)) {
+                unset($data[$hash]);
+            }
         }
 
         // Check every key before incrementing any of them.
         foreach ($limits as $limit) {
             [$key, $maxAttempts, $windowSeconds] = $limit;
+            $windowSeconds = (int)$windowSeconds;
             $hash = hash('sha256', (string)$key);
-            $entry = $data[$hash] ?? ['count' => 0, 'first' => $now, 'until' => 0];
-            if ((int)$entry['first'] + (int)$windowSeconds <= $now) {
-                $entry = ['count' => 0, 'first' => $now, 'until' => 0];
+            $entry = $data[$hash] ?? ['count' => 0, 'first' => $now, 'until' => 0, 'window' => $windowSeconds];
+            if (_auth_rate_is_expired($entry, $now, $windowSeconds)) {
+                $entry = ['count' => 0, 'first' => $now, 'until' => 0, 'window' => $windowSeconds];
+                unset($data[$hash]);
             }
             if ((int)($entry['until'] ?? 0) > $now || (int)($entry['count'] ?? 0) >= (int)$maxAttempts) {
                 ftruncate($fp, 0); rewind($fp);
@@ -243,13 +271,17 @@ function auth_rate_consume_many(array $limits): bool
         // reaches the threshold is allowed; subsequent concurrent requests are not.
         foreach ($limits as $limit) {
             [$key, $maxAttempts, $windowSeconds] = $limit;
+            $windowSeconds = (int)$windowSeconds;
             $hash = hash('sha256', (string)$key);
-            $entry = $data[$hash] ?? ['count' => 0, 'first' => $now, 'until' => 0];
-            if ((int)$entry['first'] + (int)$windowSeconds <= $now) {
-                $entry = ['count' => 0, 'first' => $now, 'until' => 0];
+            $entry = $data[$hash] ?? ['count' => 0, 'first' => $now, 'until' => 0, 'window' => $windowSeconds];
+            if (_auth_rate_is_expired($entry, $now, $windowSeconds)) {
+                $entry = ['count' => 0, 'first' => $now, 'until' => 0, 'window' => $windowSeconds];
             }
-            $entry['count'] = (int)$entry['count'] + 1;
-            if ($entry['count'] >= (int)$maxAttempts) $entry['until'] = $now + (int)$windowSeconds;
+            $entry['count']  = (int)($entry['count'] ?? 0) + 1;
+            $entry['window'] = (int)($entry['window'] ?? $windowSeconds);
+            if ($entry['count'] >= (int)$maxAttempts) {
+                $entry['until'] = max((int)($entry['until'] ?? 0), $now + $windowSeconds);
+            }
             $data[$hash] = $entry;
         }
         ftruncate($fp, 0); rewind($fp);
@@ -269,11 +301,21 @@ function auth_rate_fail(string $key, int $maxAttempts = 5, int $windowSeconds = 
     if (!$fp) throw new RuntimeException('Rate-limit storage is unavailable.');
     try {
         flock($fp, LOCK_EX); rewind($fp); $raw = stream_get_contents($fp); $data = json_decode($raw ?: '{}', true); if (!is_array($data)) $data = [];
-        $now = time(); foreach ($data as $k => $v) if (!is_array($v) || (int)($v['first'] ?? 0) + $windowSeconds < $now) unset($data[$k]);
-        $hash = hash('sha256', $key); $entry = $data[$hash] ?? ['count'=>0,'first'=>$now,'until'=>0];
-        if ((int)$entry['first'] + $windowSeconds <= $now) $entry = ['count'=>0,'first'=>$now,'until'=>0];
-        $entry['count'] = (int)$entry['count'] + 1;
-        if ($entry['count'] >= $maxAttempts) $entry['until'] = $now + $windowSeconds;
+        $now = time();
+        $defaultPurgeWindow = max(900, $windowSeconds);
+        foreach ($data as $k => $v) {
+            if (_auth_rate_is_expired($v, $now, $defaultPurgeWindow)) unset($data[$k]);
+        }
+        $hash = hash('sha256', $key);
+        $entry = $data[$hash] ?? ['count' => 0, 'first' => $now, 'until' => 0, 'window' => $windowSeconds];
+        if (_auth_rate_is_expired($entry, $now, $windowSeconds)) {
+            $entry = ['count' => 0, 'first' => $now, 'until' => 0, 'window' => $windowSeconds];
+        }
+        $entry['count']  = (int)($entry['count'] ?? 0) + 1;
+        $entry['window'] = (int)($entry['window'] ?? $windowSeconds);
+        if ($entry['count'] >= $maxAttempts) {
+            $entry['until'] = max((int)($entry['until'] ?? 0), $now + $windowSeconds);
+        }
         $data[$hash] = $entry; ftruncate($fp,0); rewind($fp); fwrite($fp,json_encode($data, JSON_UNESCAPED_SLASHES)); fflush($fp);
     } finally { flock($fp, LOCK_UN); fclose($fp); }
 }

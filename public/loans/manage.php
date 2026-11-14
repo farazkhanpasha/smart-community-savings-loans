@@ -4,9 +4,9 @@ require_once __DIR__ . '/../../includes/loans_repo.php';
 
 $user = require_role('super_admin');
 
-$statusFilter = $_GET['status'] ?? null;
-$focusId      = (int)($_GET['focus'] ?? 0);
-$search       = trim($_GET['q'] ?? '');
+$rawStatus = is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '';
+$focusId   = (int)($_GET['focus'] ?? 0);
+$search    = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 
 $statusGroups = [
     'review'    => ['under_review'],
@@ -16,11 +16,14 @@ $statusGroups = [
     'defaulted' => ['defaulted'],
 ];
 
+$statusFilter = null;
 $filters = [];
-if ($statusFilter && isset($statusGroups[$statusFilter])) {
-    $filters['status'] = $statusGroups[$statusFilter];
-} elseif ($statusFilter && in_array($statusFilter, ['pending','guarantor_pending'], true)) {
-    $filters['status'] = $statusFilter;
+if ($rawStatus !== '' && isset($statusGroups[$rawStatus])) {
+    $statusFilter = $rawStatus;
+    $filters['status'] = $statusGroups[$rawStatus];
+} elseif (in_array($rawStatus, ['pending','guarantor_pending'], true)) {
+    $statusFilter = $rawStatus;
+    $filters['status'] = $rawStatus;
 }
 
 $loans = loans_all($filters);
@@ -28,7 +31,7 @@ $loans = loans_all($filters);
 // Search filter
 if ($search !== '') {
     $needle = mb_strtolower($search);
-    $loans = array_values(array_filter($loans, function ($l) use ($needle) {
+    $loans = array_values(array_filter($loans, function ($l) use ($needle, $search) {
         return str_contains(mb_strtolower($l['member_name']), $needle)
             || str_contains((string)$l['id'], $search);
     }));
@@ -65,7 +68,7 @@ require __DIR__ . '/../../includes/header.php';
     <?php endif; ?>
     <button class="btn btn-primary" type="submit">Search</button>
     <?php if ($search !== ''): ?>
-      <a class="btn btn-ghost" href="?<?= $statusFilter ? 'status='.$statusFilter : '' ?>">Clear</a>
+      <a class="btn btn-ghost" href="?<?= e($statusFilter ? 'status=' . rawurlencode($statusFilter) : '') ?>">Clear</a>
     <?php endif; ?>
   </form>
 
@@ -136,7 +139,7 @@ require __DIR__ . '/../../includes/header.php';
             <td style="padding:8px; white-space:nowrap;">
               <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
                  href="view.php?id=<?= (int)$l['id'] ?>">View</a>
-              <?php if ($l['status'] === 'under_review'): ?>
+              <?php if (in_array($l['status'], ['guarantor_pending', 'under_review'], true)): ?>
                 <a class="btn btn-primary" style="padding:4px 10px; font-size:12px;"
                    href="evaluate.php?id=<?= (int)$l['id'] ?>">Evaluate</a>
               <?php endif; ?>

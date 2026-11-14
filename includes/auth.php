@@ -25,8 +25,8 @@ function auth_login(string $email, string $password): array
     if (!$user || !password_verify($password, $user['password_hash'])) {
         return ['ok' => false, 'error' => 'Invalid email or password.'];
     }
+    // Clear only the account-specific counter; keep the shared IP counter intact.
     auth_rate_clear($emailKey);
-    auth_rate_clear($ipKey);
         // Email verification check
     if ((int)$user['email_verified'] !== 1) {
         start_session();
@@ -159,6 +159,13 @@ function auth_register(array $data): array
     }
     if ($pass !== $pass2) {
         return ['ok' => false, 'error' => 'Passwords do not match.'];
+    }
+
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $regEmailKey = 'register-email:' . $email;
+    $regIpKey    = 'register-ip:' . $ip;
+    if (!auth_rate_consume_many([[$regEmailKey, 5, 900], [$regIpKey, 10, 900]])) {
+        return ['ok' => false, 'error' => 'Too many registration attempts. Try again in 15 minutes.'];
     }
 
     $stmt = $pdo->prepare('SELECT id FROM users WHERE email = ?');

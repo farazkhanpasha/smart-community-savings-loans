@@ -23,49 +23,104 @@ if ($user['role'] === 'category_admin') {
     }
 }
 
-$fin      = project_financials($id);
-$contribs = contributions_all(['project_id' => $id]);
-$allocs   = allocations_for_project($id);
-$exps     = expenses_all(['project_id' => $id]);
+$fin       = project_financials($id);
+$contribs  = contributions_all(['project_id' => $id]);
+$allocs    = allocations_for_project($id);
+$exps      = expenses_all(['project_id' => $id]);
+$surpluses = project_surplus_for_project($id);
 
-// Build timeline from verified transactions only
+// Build timeline from verified transactions only, tracking actual dates + deterministic tie-breakers
 $timeline = [];
 foreach ($contribs as $c) {
     if ($c['status'] !== 'verified') continue;
+    $txDate = (string)$c['created_at'];
     $timeline[] = [
-        'date'    => $c['created_at'],
-        'kind'    => 'Contribution',
-        'detail'  => $c['member_name'] . ' — ' . ucfirst($c['method'])
+        'id'       => (int)$c['id'],
+        'date'     => $txDate,
+        'ts'       => strtotime($txDate) ?: 0,
+        'priority' => 1,
+        'kind'     => 'Contribution',
+        'detail'   => $c['member_name'] . ' — ' . ucfirst($c['method'])
                      . ($c['reference_no'] ? ' · ' . $c['reference_no'] : ''),
-        'amount'  => +(float)$c['amount'],
-        'color'   => 'var(--success)',
-        'proof'   => $c['proof_image'],
+        'amount'   => +(float)$c['amount'],
+        'color'    => 'var(--success)',
+        'proof'    => $c['proof_image'],
     ];
 }
 foreach ($allocs as $a) {
+    $amt = (float)$a['amount'];
+    $txDate = (string)$a['created_at'];
+    $isReturn = $amt < 0;
     $timeline[] = [
-        'date'    => $a['created_at'],
-        'kind'    => 'Allocation',
-        'detail'  => 'From Central Fund — ' . $a['admin_name']
+        'id'       => (int)$a['id'],
+        'date'     => $txDate,
+        'ts'       => strtotime($txDate) ?: 0,
+        'priority' => $isReturn ? 5 : 2,
+        'kind'     => $isReturn ? 'Allocation Return' : 'Allocation',
+        'detail'   => ($isReturn ? 'Returned to Central Fund — ' : 'From Central Fund — ')
+                     . $a['admin_name']
                      . ($a['note'] ? ' · ' . $a['note'] : ''),
-        'amount'  => +(float)$a['amount'],
-        'color'   => 'var(--primary)',
-        'proof'   => null,
+        'amount'   => $amt,
+        'color'    => 'var(--primary)',
+        'proof'    => null,
     ];
 }
 foreach ($exps as $e) {
     if ($e['status'] !== 'verified') continue;
+    $txDate = (string)$e['created_at'];
     $timeline[] = [
-        'date'    => $e['created_at'],
-        'kind'    => 'Expense',
-        'detail'  => $e['title'] . ' — ' . ucfirst($e['expense_type'])
+        'id'       => (int)$e['id'],
+        'date'     => $txDate,
+        'ts'       => strtotime($txDate) ?: 0,
+        'priority' => 3,
+        'kind'     => 'Expense',
+        'detail'   => $e['title'] . ' — ' . ucfirst($e['expense_type'])
                      . ' (submitted by ' . $e['submitter_name'] . ')',
-        'amount'  => -(float)$e['amount'],
-        'color'   => 'var(--danger)',
-        'proof'   => $e['proof_image'],
+        'amount'   => -(float)$e['amount'],
+        'color'    => 'var(--danger)',
+        'proof'    => $e['proof_image'],
     ];
 }
-usort($timeline, fn($a, $b) => strcmp($a['date'], $b['date']));
+foreach ($surpluses as $s) {
+    $txDate = (string)$s['created_at'];
+    $timeline[] = [
+        'id'       => (int)$s['id'],
+        'date'     => $txDate,
+        'ts'       => strtotime($txDate) ?: 0,
+        'priority' => 4,
+        'kind'     => 'Surplus Transfer',
+        'detail'   => 'To Central Fund — ' . $s['admin_name']
+                     . ($s['note'] ? ' · ' . $s['note'] : ''),
+        'amount'   => -(float)$s['amount'],
+        'color'    => 'var(--warning)',
+        'proof'    => null,
+    ];
+}
+
+usort($timeline, static function (array $a, array $b): int {
+    // 1. Compare calendar date (Y-m-d) of the transaction
+    $dayA = substr($a['date'], 0, 10);
+    $dayB = substr($b['date'], 0, 10);
+    if ($dayA !== $dayB) {
+        return $dayA <=> $dayB;
+    }
+    // 2. On the same date, process inflows (amount >= 0) before outflows (amount < 0)
+    //    so same-day expenses or settlement transfers never produce a false negative dip
+    $inflowOrderA = $a['amount'] >= 0 ? 0 : 1;
+    $inflowOrderB = $b['amount'] >= 0 ? 0 : 1;
+    if ($inflowOrderA !== $inflowOrderB) {
+        return $inflowOrderA <=> $inflowOrderB;
+    }
+    // 3. Compare exact timestamp (H:i:s)
+    if ($a['ts'] !== $b['ts']) {
+        return $a['ts'] <=> $b['ts'];
+    }
+    // 4. Deterministic tie-breakers: transaction kind priority, then database ID ascending
+    if ($a['priority'] !== $b['priority']) {
+        return $a['priority'] <=> $b['priority'];
+    }
+    return $a['id'] <=> $b['id'];
+});
 
 // Pending items for reference (not in running balance)
 $pendingContribs = array_filter($contribs, fn($c) => $c['status'] === 'pending');
@@ -122,6 +177,10 @@ require __DIR__ . '/../../includes/header.php';
     <div class="value" style="color:var(--danger);"><?= money($fin['expenses']) ?></div>
   </div>
   <div class="stat">
+    <div class="label">Surplus Transferred</div>
+    <div class="value" style="color:var(--warning);"><?= money($fin['surplus_transferred']) ?></div>
+  </div>
+  <div class="stat">
     <div class="label">Available</div>
     <div class="value" style="color:var(--warning);"><?= money($fin['available']) ?></div>
   </div>
@@ -131,7 +190,7 @@ require __DIR__ . '/../../includes/header.php';
 <div class="card">
   <h2 style="margin-top:0;">Verified transaction timeline</h2>
   <p style="color:var(--text-dim); font-size:13px; margin-top:0;">
-    Only <b>verified</b> contributions, allocations, and expenses are included here.
+    Only <b>verified</b> contributions, allocations, expenses, and surplus transfers are included here.
     Pending items are shown separately below.
   </p>
 
@@ -278,6 +337,7 @@ require __DIR__ . '/../../includes/header.php';
 Available = Verified Contributions
           + Allocations from Central Fund
           − Verified Expenses
+          − Surplus Transferred to Central Fund
 
 Only <b>verified</b> events affect the running balance.
 Pending and rejected events are excluded from calculations.

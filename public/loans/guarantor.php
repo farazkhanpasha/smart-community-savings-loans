@@ -13,7 +13,7 @@ if (!$rowId) {
 
 // Find the guarantor row
 $stmt = db()->prepare(
-    'SELECT g.*, l.amount, l.reason, l.status AS loan_status, u.full_name AS member_name
+    'SELECT g.*, l.amount, l.reason, l.document_path, l.status AS loan_status, u.full_name AS member_name
      FROM loan_guarantors g
      JOIN loans l ON l.id = g.loan_id
      JOIN users u ON u.id = l.member_id
@@ -29,6 +29,10 @@ if (!$g) {
 if ((int)$g['guarantor_id'] !== (int)$user['id']) {
     http_response_code(403);
     die('403 Forbidden — this request is not for you.');
+}
+if ($g['loan_status'] !== 'guarantor_pending') {
+    flash('info', 'This loan is no longer awaiting guarantor responses.');
+    redirect(BASE_URL . 'public/loans/view.php?id=' . (int)$g['loan_id']);
 }
 if ($g['status'] !== 'pending') {
     flash('info', 'You have already responded to this request.');
@@ -79,6 +83,15 @@ require __DIR__ . '/../../includes/header.php';
         <td style="font-weight:600;"><?= money($g['amount']) ?></td></tr>
     <tr><td style="padding:6px 0; color:var(--text-dim);">Reason</td>
         <td><?= nl2br(e($g['reason'])) ?></td></tr>
+    <?php if (!empty($g['document_path'])): ?>
+      <tr><td style="padding:6px 0; color:var(--text-dim);">Supporting document</td>
+          <td>
+            <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
+               href="<?= e(BASE_URL . 'public/file.php?path=' . rawurlencode($g['document_path'])) ?>" target="_blank">
+              📎 View document
+            </a>
+          </td></tr>
+    <?php endif; ?>
   </table>
 
   <p style="color:var(--text-dim); font-size:13px;">

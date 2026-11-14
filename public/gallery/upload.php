@@ -15,6 +15,7 @@ if ($user['role'] === 'category_admin') {
 } else {
     $projects = $allProjects;
 }
+$allowedProjectIds = array_map(static fn(array $p): int => (int)$p['id'], $projects);
 
 $errors = [];
 $old = ['project_id' => '', 'title' => '', 'description' => ''];
@@ -24,7 +25,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['title']       = input('title', '');
     $old['description'] = input('description', '');
 
-    if (!$old['project_id']) $errors[] = 'Please select a project.';
+    if (!$old['project_id'] || !in_array($old['project_id'], $allowedProjectIds, true)) {
+        $errors[] = $user['role'] === 'category_admin'
+            ? 'You can only upload media for your assigned projects.'
+            : 'Please select a valid project.';
+    }
     if ($old['title'] === '') $errors[] = 'Title is required.';
     if (!isset($_FILES['media']) || $_FILES['media']['error'] !== UPLOAD_ERR_OK) {
         $errors[] = 'Please select an image or video.';

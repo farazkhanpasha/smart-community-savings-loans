@@ -13,11 +13,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && input('decision') === 'disburse') {
         flash('error', 'Loan not found.');
         redirect(BASE_URL . 'public/loans/manage.php');
     }
+    if ($loanRow['status'] !== 'approved' || !empty($loanRow['disbursed_at'])) {
+        flash('error', 'Only approved, undistributed loans can be disbursed.');
+        redirect(BASE_URL . 'public/loans/manage.php');
+    }
 
     $ok = loan_evaluate($id, (int)$user['id'], 'disbursed',
         (float)$loanRow['interest_percent']);
     if ($ok) {
-        audit('loan.disburse', 'loan', $id);
+        $disbursedLoan = loan_find($id);
+        audit('loan.disburse', 'loan', $id, [
+            'approved_by'      => isset($loanRow['approved_by']) ? (int)$loanRow['approved_by'] : null,
+            'approved_at'      => $loanRow['approved_at'] ?? null,
+            'disbursed_by'     => (int)$user['id'],
+            'disbursed_at'     => $disbursedLoan['disbursed_at'] ?? date('Y-m-d H:i:s'),
+            'amount'           => (float)$loanRow['amount'],
+            'interest_percent' => (float)$loanRow['interest_percent'],
+            'total_payable'    => (float)$loanRow['total_payable'],
+        ]);
         require_once __DIR__ . '/../../includes/notifications_repo.php';
         notify(
             (int)$loanRow['member_id'],
@@ -38,13 +51,13 @@ if (!$loan) {
     flash('error', 'Loan not found.');
     redirect(BASE_URL . 'public/loans/manage.php');
 }
-if (!in_array($loan['status'], ['under_review','approved'], true)) {
+if (!in_array($loan['status'], ['guarantor_pending','under_review'], true)) {
     flash('info', 'This loan is not pending evaluation.');
     redirect(BASE_URL . 'public/loans/view.php?id=' . $id);
 }
 
 $lendable = loans_lendable_amount();
-$cred = borrower_credibility((int)$loan['member_id']);
+$cred = borrower_credibility((int)$loan['member_id'], $id);
 $guarantors = loan_guarantors($id);
 $allAccepted = count(array_filter($guarantors, fn($g) => $g['status'] !== 'accepted')) === 0;
 $anyRejected = count(array_filter($guarantors, fn($g) => $g['status'] === 'rejected')) > 0;
@@ -77,39 +90,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($old['decision'] === 'reject' && strlen(trim($old['note'])) < 3) {
         $errors[] = 'Please provide a reason for rejection.';
     }
-    if ($old['decision'] === 'approve' && !$allAccepted) {
-        $errors[] = 'Cannot approve: not all guarantors have accepted yet.';
-    }
-    if ($old['decision'] === 'approve' && $anyRejected) {
-        $errors[] = 'Cannot approve: at least one guarantor rejected this loan.';
-    }
 
     if (!$errors) {
-                require_once __DIR__ . '/../../includes/notifications_repo.php';
+        require_once __DIR__ . '/../../includes/notifications_repo.php';
 
         if ($old['decision'] === 'reject') {
-            loan_evaluate($id, (int)$user['id'], 'rejected', 0, $old['note']);
-            audit('loan.reject', 'loan', $id, ['note' => $old['note']]);
-            notify(
-                (int)$loan['member_id'],
-                'Loan application rejected',
-                'Your loan application for ' . money($loan['amount']) . ' was rejected. ' .
-                    ($old['note'] ? 'Reason: ' . $old['note'] : ''),
-                BASE_URL . 'public/loans/view.php?id=' . $id
-            );
-            flash('success', 'Loan rejected.');
+            $ok = loan_evaluate($id, (int)$user['id'], 'rejected', 0, $old['note']);
+            if ($ok) {
+                audit('loan.reject', 'loan', $id, ['note' => $old['note']]);
+                notify(
+                    (int)$loan['member_id'],
+                    'Loan application rejected',
+                    'Your loan application for ' . money($loan['amount']) . ' was rejected. ' .
+                        ($old['note'] ? 'Reason: ' . $old['note'] : ''),
+                    BASE_URL . 'public/loans/view.php?id=' . $id
+                );
+                flash('success', 'Loan rejected.');
+            } else {
+                flash('error', 'Could not reject this loan. It may have already been processed.');
+            }
         } else {
-            loan_evaluate($id, (int)$user['id'], 'approved', (float)$old['interest_percent']);
-            audit('loan.approve', 'loan', $id, ['interest' => $old['interest_percent']]);
-            notify(
-                (int)$loan['member_id'],
-                'Loan approved',
-                'Your loan of ' . money($loan['amount']) .
-                ' has been approved with ' . (float)$old['interest_percent'] . '% interest. ' .
-                'It will be disbursed shortly.',
-                BASE_URL . 'public/loans/view.php?id=' . $id
-            );
-            flash('success', 'Loan approved. Set the interest and disburse when ready.');
+            $ok = loan_evaluate($id, (int)$user['id'], 'approved', (float)$old['interest_percent']);
+            if ($ok) {
+                audit('loan.approve', 'loan', $id, [
+                    'interest' => $old['interest_percent'],
+                    'guarantor_override' => (!$allAccepted || $anyRejected) ? 1 : 0,
+                ]);
+                notify(
+                    (int)$loan['member_id'],
+                    'Loan approved',
+                    'Your loan of ' . money($loan['amount']) .
+                    ' has been approved with ' . (float)$old['interest_percent'] . '% interest. ' .
+                    'It will be disbursed shortly.',
+                    BASE_URL . 'public/loans/view.php?id=' . $id
+                );
+                flash('success', 'Loan approved. Set the interest and disburse when ready.');
+            } else {
+                flash('error', 'Could not approve this loan. It may have already been processed.');
+            }
         }
         redirect(BASE_URL . 'public/loans/view.php?id=' . $id);
     }
@@ -181,7 +199,11 @@ require __DIR__ . '/../../includes/header.php';
     </div>
   </div>
 
-  <?php if ($cred['loans_total'] === 0): ?>
+  <?php if (($cred['loans_defaulted'] ?? 0) > 0): ?>
+    <p style="color:var(--danger); margin-top:14px; font-size:13px;">
+      ⚠️ <b>Prior loan default on record (<?= (int)$cred['loans_defaulted'] ?>).</b> Evaluate with extreme caution.
+    </p>
+  <?php elseif ($cred['loans_total'] === 0): ?>
     <p style="color:var(--warning); margin-top:14px; font-size:13px;">
       ⚠️ <b>First-time borrower.</b> No prior loan history. Consider requesting additional context or a higher-trust guarantor.
     </p>
@@ -264,6 +286,14 @@ require __DIR__ . '/../../includes/header.php';
           </div>
         <?php endif; ?>
 
+        <?php if (!empty($gc['has_defaulted_loan'])): ?>
+          <div style="margin-top:10px; padding:8px 12px; background:rgba(239,68,68,.1);
+                      border:1px solid rgba(239,68,68,.3); border-radius:6px;
+                      color:#fca5a5; font-size:12px;">
+            ⚠️ This guarantor has <?= (int)$gc['loans_defaulted'] ?> defaulted loan(s) on record.
+          </div>
+        <?php endif; ?>
+
         <?php if ($gc['contributed'] == 0 && $gc['age_days'] < 30): ?>
           <div style="margin-top:10px; padding:8px 12px; background:rgba(245,158,11,.1);
                       border:1px solid rgba(245,158,11,.3); border-radius:6px;
@@ -294,7 +324,11 @@ require __DIR__ . '/../../includes/header.php';
 
   <?php if ($anyRejected): ?>
     <div class="alert alert-error">
-      At least one guarantor rejected this loan. You can still reject the loan yourself.
+      ⚠️ <b>Guarantor Rejected:</b> At least one guarantor has rejected this loan request. As Super Admin, you can reject the loan or override and approve it.
+    </div>
+  <?php elseif (!$allAccepted): ?>
+    <div class="alert alert-info">
+      ⚠️ <b>Pending Guarantors:</b> Not all guarantors have accepted this loan yet. As Super Admin, you can still evaluate and override if needed.
     </div>
   <?php endif; ?>
 
@@ -332,8 +366,16 @@ require __DIR__ . '/../../includes/header.php';
     </div>
 
     <div style="display:flex; gap:10px;">
+      <?php
+        $approveConfirm = '';
+        if ($anyRejected) {
+            $approveConfirm = "return confirm('ALERT: One or more guarantors REJECTED this loan application. Are you sure you want to override their rejection and approve this loan?');";
+        } elseif (!$allAccepted) {
+            $approveConfirm = "return confirm('ALERT: Not all guarantors have accepted this loan yet. Are you sure you want to override and approve this loan?');";
+        }
+      ?>
       <button class="btn btn-success" name="decision" value="approve" type="submit"
-              <?= (!$allAccepted || $anyRejected) ? 'disabled' : '' ?>>
+              <?= $approveConfirm ? 'onclick="' . e($approveConfirm) . '"' : '' ?>>
         ✓ Approve
       </button>
       <button class="btn btn-danger" name="decision" value="reject" type="submit">

@@ -34,7 +34,7 @@ require __DIR__ . '/../../includes/header.php';
     Managed by: <b><?= e($project['admin_name'] ?? '— unassigned —') ?></b>
     · Created by: <?= e($project['creator_name'] ?? '—') ?>
     · <?= e(date('d M Y', strtotime($project['created_at']))) ?>
-    <?php if (current_user()['role'] === 'super_admin' && $project['status'] !== 'completed'): ?>
+    <?php if ((current_user()['role'] ?? '') === 'super_admin' && $project['status'] !== 'completed'): ?>
       · <a href="settle.php?id=<?= (int)$id ?>" class="btn btn-small btn-primary" style="padding: 2px 8px; font-size: 11px;">Settle & Close</a>
     <?php endif; ?>
   </p>
@@ -86,7 +86,7 @@ require __DIR__ . '/../../includes/header.php';
         <div style="font-size:20px; font-weight:700; color:var(--primary);"><?= money($surplusPos['available']) ?></div>
       </div>
     </div>
-    <?php if (current_user()['role'] === 'super_admin' && $surplusPos['available'] > 0): ?>
+    <?php if ((current_user()['role'] ?? '') === 'super_admin' && $surplusPos['available'] > 0): ?>
       <a class="btn btn-primary" style="margin-top:14px;"
          href="transfer_surplus.php?id=<?= (int)$id ?>">
         Transfer surplus to Central Fund

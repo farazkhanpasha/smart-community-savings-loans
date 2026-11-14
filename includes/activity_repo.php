@@ -36,7 +36,7 @@ function activity_feed(int $limit = 30): array
 
     // Verified expenses
     $stmt = $pdo->prepare(
-        "SELECT e.id, e.title, e.amount, e.created_at, p.title AS project_title
+        "SELECT e.id, e.project_id, e.title, e.amount, e.created_at, p.title AS project_title
          FROM expenses e
          JOIN projects p ON p.id = e.project_id
          WHERE e.status = 'verified'
@@ -50,7 +50,7 @@ function activity_feed(int $limit = 30): array
             'icon'  => '🧾',
             'text'  => "Expense of Rs. " . number_format((float)$r['amount']) . " recorded on {$r['project_title']}: {$r['title']}",
             'color' => 'var(--danger)',
-            'link'  => BASE_URL . "public/projects/view.php?id=" . (int)$r['project_title'],
+            'link'  => BASE_URL . "public/projects/view.php?id=" . (int)$r['project_id'],
         ];
     }
 
