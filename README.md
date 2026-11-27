@@ -71,10 +71,10 @@ The migration targets MariaDB 10.4+ (as bundled with many XAMPP versions). Confi
 
 ## Important development notes
 
-- This is an academic project and has not been security-reviewed for production deployment.
-- `config/constants.php` currently enables development debugging. Disable it before any deployment and configure real email delivery before using password reset or OTP with real users.
-- The default database connection in `config/db.php` is intended for a local XAMPP installation (`root` with an empty password). Do not use these credentials on a public server.
-- Back up the database before schema changes. Never use destructive reset scripts on a database containing financial records.
+1. This is an academic project and has not been security-reviewed for production deployment.
+2. Debug output is off by default. It is enabled only in the development environment when APP_DEBUG=1 is set. Configure real email delivery before using password reset or OTP with real users.
+3. In the development environment only, config or db.php falls back to the local XAMPP user root with an empty password. Outside development, real database credentials must be set, and these local credentials must never be used on a public server.
+4. Back up the database before schema changes. Never use destructive reset scripts on a database containing financial records.
 
 ## Authors
 
@@ -86,5 +86,5 @@ The migration targets MariaDB 10.4+ (as bundled with many XAMPP versions). Confi
 Academic FYP — not for commercial use.
 
 
-## Security update (v6)
+## Security update (v7)
 See `SECURITY_V6_NOTES.md` for the complete change list and safe upgrade steps. Back up the project and database, then run `database/migrate_security_v6.sql` once before using the updated authentication code. Never commit `.env`, SMTP credentials, uploaded proofs, or `storage/` logs.
