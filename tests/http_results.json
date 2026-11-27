@@ -1,0 +1,464 @@
+[
+ {
+  "id": "AC-01",
+  "name": "Unauthenticated request to public/dashboard.php",
+  "expected": "302 redirect to login",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php",
+  "ok": true
+ },
+ {
+  "id": "AC-02",
+  "name": "Unauthenticated request to public/loans/manage.php",
+  "expected": "302 redirect to login",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php",
+  "ok": true
+ },
+ {
+  "id": "AC-03",
+  "name": "Unauthenticated request to public/users/list.php",
+  "expected": "302 redirect to login",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php",
+  "ok": true
+ },
+ {
+  "id": "AC-04",
+  "name": "Unauthenticated request to public/allocations/add.php",
+  "expected": "302 redirect to login",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php",
+  "ok": true
+ },
+ {
+  "id": "REG-01",
+  "name": "Missing required fields",
+  "expected": "form re-displayed with error \"required\"; no user created",
+  "actual": "200; users=0",
+  "ok": true
+ },
+ {
+  "id": "REG-02",
+  "name": "Invalid email format",
+  "expected": "form re-displayed with error \"valid email\"; no user created",
+  "actual": "200; users=0",
+  "ok": true
+ },
+ {
+  "id": "REG-03",
+  "name": "Password shorter than 8 characters",
+  "expected": "form re-displayed with error \"at least 8\"; no user created",
+  "actual": "200; users=0",
+  "ok": true
+ },
+ {
+  "id": "REG-04",
+  "name": "Password confirmation mismatch",
+  "expected": "form re-displayed with error \"do not match\"; no user created",
+  "actual": "200; users=0",
+  "ok": true
+ },
+ {
+  "id": "REG-05",
+  "name": "Valid registration creates member account pending verification",
+  "expected": "redirect to verify_otp; role=member status=pending email_verified=0",
+  "actual": "302 -> http://127.0.0.1:8099/public/verify_otp.php; member\tpending\t0",
+  "ok": true
+ },
+ {
+  "id": "REG-06",
+  "name": "Password is stored as a bcrypt hash, not plain text",
+  "expected": "hash begins $2y$",
+  "actual": "$2y$10$",
+  "ok": true
+ },
+ {
+  "id": "REG-07",
+  "name": "Duplicate email is refused",
+  "expected": "error \"already registered\"; still one user",
+  "actual": "already registered",
+  "ok": true
+ },
+ {
+  "id": "OTP-01",
+  "name": "OTP is delivered by e-mail (dev log) and only its SHA-256 hash is stored",
+  "expected": "6-digit code in mail; DB holds 64-char hash",
+  "actual": "code length 6; stored length 64; plain not stored=True",
+  "ok": true
+ },
+ {
+  "id": "OTP-02",
+  "name": "Wrong OTP is rejected",
+  "expected": "email_verified stays 0",
+  "actual": "0",
+  "ok": true
+ },
+ {
+  "id": "OTP-03",
+  "name": "Correct OTP verifies e-mail and clears stored code",
+  "expected": "email_verified=1; otp_code NULL",
+  "actual": "1; NULL",
+  "ok": true
+ },
+ {
+  "id": "OTP-04",
+  "name": "Expired OTP is rejected",
+  "expected": "email_verified=0",
+  "actual": "0",
+  "ok": true
+ },
+ {
+  "id": "AUTH-01",
+  "name": "Verified but unapproved (pending) account cannot log in",
+  "expected": "no session; message mentions pending",
+  "actual": "200; pending shown=True",
+  "ok": true
+ },
+ {
+  "id": "AUTH-02",
+  "name": "Super Admin login with valid credentials",
+  "expected": "302 to dashboard",
+  "actual": "302 -> http://127.0.0.1:8099/public/dashboard.php",
+  "ok": true
+ },
+ {
+  "id": "AUTH-03",
+  "name": "Dashboard accessible after login",
+  "expected": "200",
+  "actual": 200,
+  "ok": true
+ },
+ {
+  "id": "USR-01",
+  "name": "Super Admin approves a pending member",
+  "expected": "status=active",
+  "actual": "active",
+  "ok": true
+ },
+ {
+  "id": "AUTH-04",
+  "name": "Login with wrong password is refused",
+  "expected": "200 + \"Invalid email or password\"; no session",
+  "actual": "200; msg=True",
+  "ok": true
+ },
+ {
+  "id": "AUTH-05",
+  "name": "Login with unknown e-mail gives the same generic message (no account enumeration)",
+  "expected": "same message",
+  "actual": "True",
+  "ok": true
+ },
+ {
+  "id": "AUTH-06",
+  "name": "Approved member logs in",
+  "expected": "302 dashboard",
+  "actual": "302 -> http://127.0.0.1:8099/public/dashboard.php",
+  "ok": true
+ },
+ {
+  "id": "RBAC-01",
+  "name": "Member requests public/users/list.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-02",
+  "name": "Member requests public/loans/manage.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-03",
+  "name": "Member requests public/contributions/verify.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-04",
+  "name": "Member requests public/allocations/add.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-05",
+  "name": "Member requests public/expenses/verify.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-06",
+  "name": "Member requests public/audit/list.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-07",
+  "name": "Member requests public/projects/manage.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-11",
+  "name": "Category Admin requests Super-Admin page public/users/list.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-12",
+  "name": "Category Admin requests Super-Admin page public/loans/manage.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-13",
+  "name": "Category Admin requests Super-Admin page public/allocations/add.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-14",
+  "name": "Category Admin requests Super-Admin page public/audit/list.php",
+  "expected": "403 Forbidden",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "RBAC-15",
+  "name": "Category Admin can open Verify Contributions",
+  "expected": "200",
+  "actual": 200,
+  "ok": true
+ },
+ {
+  "id": "RBAC-16",
+  "name": "Member POSTs directly to the admin user-action endpoint",
+  "expected": "403; nothing changes",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "CSRF-01",
+  "name": "State-changing POST without CSRF token is rejected",
+  "expected": "redirect; ca still active",
+  "actual": "302; status=active",
+  "ok": true
+ },
+ {
+  "id": "CSRF-02",
+  "name": "POST with forged CSRF token is rejected",
+  "expected": "ca still active",
+  "actual": "active",
+  "ok": true
+ },
+ {
+  "id": "VER-01",
+  "name": "Category Admin cannot verify their own contribution",
+  "expected": "still pending",
+  "actual": "pending",
+  "ok": true
+ },
+ {
+  "id": "VER-02",
+  "name": "Super Admin cannot verify an ordinary member's project contribution",
+  "expected": "still pending",
+  "actual": "pending",
+  "ok": true
+ },
+ {
+  "id": "VER-03",
+  "name": "Category Admin cannot verify a general-fund contribution",
+  "expected": "still pending",
+  "actual": "pending",
+  "ok": true
+ },
+ {
+  "id": "VER-04",
+  "name": "Assigned Category Admin verifies a member's contribution to their project",
+  "expected": "verified; verified_by = category admin",
+  "actual": "verified; by=4",
+  "ok": true
+ },
+ {
+  "id": "VER-05",
+  "name": "Super Admin verifies a general-fund contribution",
+  "expected": "verified",
+  "actual": "verified",
+  "ok": true
+ },
+ {
+  "id": "VER-06",
+  "name": "Super Admin verifies the assigned Category Admin's own contribution",
+  "expected": "verified",
+  "actual": "verified",
+  "ok": true
+ },
+ {
+  "id": "NOT-01",
+  "name": "Registration generated notifications (welcome + admin alert)",
+  "expected": ">= 2 rows",
+  "actual": "4",
+  "ok": true
+ },
+ {
+  "id": "AUD-01",
+  "name": "Admin actions are written to the audit log",
+  "expected": "user.approve and contribution verifications present",
+  "actual": "contribution.verified,user.approve",
+  "ok": true
+ },
+ {
+  "id": "AUD-02",
+  "name": "Super Admin can open the audit log page",
+  "expected": "200",
+  "actual": 200,
+  "ok": true
+ },
+ {
+  "id": "ANN-01",
+  "name": "Member cannot create an announcement",
+  "expected": "403; no row",
+  "actual": "403; rows=0",
+  "ok": true
+ },
+ {
+  "id": "ANN-02",
+  "name": "Super Admin publishes an announcement",
+  "expected": "row created",
+  "actual": "1",
+  "ok": true
+ },
+ {
+  "id": "ANN-03",
+  "name": "Member can read the published announcement",
+  "expected": "200 and title visible",
+  "actual": "200; visible=True",
+  "ok": true
+ },
+ {
+  "id": "POL-01",
+  "name": "Super Admin creates a poll with two options",
+  "expected": "1 poll, 2 options",
+  "actual": "polls=1, options=2",
+  "ok": true
+ },
+ {
+  "id": "POL-02",
+  "name": "Member casts a vote",
+  "expected": "1 vote recorded",
+  "actual": "1",
+  "ok": true
+ },
+ {
+  "id": "POL-03",
+  "name": "A second vote by the same member is refused",
+  "expected": "still 1 vote",
+  "actual": "1",
+  "ok": true
+ },
+ {
+  "id": "POL-04",
+  "name": "Voting on a closed poll is refused",
+  "expected": "still 1 vote",
+  "actual": "1",
+  "ok": true
+ },
+ {
+  "id": "CMP-01",
+  "name": "Member submits a complaint",
+  "expected": "status=open; admin notified",
+  "actual": "open; admin notices=1",
+  "ok": true
+ },
+ {
+  "id": "CMP-02",
+  "name": "Member cannot open the complaint management page",
+  "expected": "403",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "CMP-03",
+  "name": "Super Admin replies; complaint becomes answered; member notified",
+  "expected": "answered; notification",
+  "actual": "answered; 1",
+  "ok": true
+ },
+ {
+  "id": "FILE-01",
+  "name": "Unauthenticated request for a proof file",
+  "expected": "302 to login",
+  "actual": "302",
+  "ok": true
+ },
+ {
+  "id": "FILE-02",
+  "name": "A different member requests another member's proof file",
+  "expected": "403",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "FILE-03",
+  "name": "The owning member requests their own proof file",
+  "expected": "200 image/png",
+  "actual": "200 image/png",
+  "ok": true
+ },
+ {
+  "id": "FILE-04",
+  "name": "Super Admin requests the proof file",
+  "expected": "200",
+  "actual": 200,
+  "ok": true
+ },
+ {
+  "id": "FILE-05",
+  "name": "Path-traversal attempt (../config/db.php) is refused",
+  "expected": "404",
+  "actual": 404,
+  "ok": true
+ },
+ {
+  "id": "LN-ACL",
+  "name": "A member cannot open another member's loan record",
+  "expected": "403",
+  "actual": 403,
+  "ok": true
+ },
+ {
+  "id": "LN-ACL2",
+  "name": "The loan owner can open their own loan record",
+  "expected": "200",
+  "actual": 200,
+  "ok": true
+ },
+ {
+  "id": "XSS-01",
+  "name": "A name containing <script> is HTML-escaped when displayed",
+  "expected": "raw tag absent; escaped form present",
+  "actual": "raw=False; escaped=True",
+  "ok": true
+ },
+ {
+  "id": "AUTH-07",
+  "name": "Logout ends the session",
+  "expected": "dashboard redirects to login",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php",
+  "ok": true
+ },
+ {
+  "id": "AUTH-08",
+  "name": "Account is temporarily locked after repeated failed logins (5 attempts)",
+  "expected": "correct password refused with \"Too many login attempts\"",
+  "actual": "True",
+  "ok": true
+ }
+]

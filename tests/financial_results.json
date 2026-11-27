@@ -1,0 +1,324 @@
+[
+    {
+        "id": "FIN-01",
+        "name": "Pending general contribution does not change central balance",
+        "expected": "0",
+        "actual": 0,
+        "ok": true
+    },
+    {
+        "id": "FIN-02",
+        "name": "Verifying 100,000 general contribution raises central balance",
+        "expected": "100000",
+        "actual": 100000,
+        "ok": true
+    },
+    {
+        "id": "FIN-03",
+        "name": "Second pending contribution (5,000) still excluded",
+        "expected": "100000",
+        "actual": 100000,
+        "ok": true
+    },
+    {
+        "id": "FIN-04",
+        "name": "Rejected contribution remains excluded",
+        "expected": "100000",
+        "actual": 100000,
+        "ok": true
+    },
+    {
+        "id": "FIN-05",
+        "name": "An already-verified contribution cannot be re-decided",
+        "expected": "false",
+        "actual": "false",
+        "ok": true
+    },
+    {
+        "id": "FIN-06",
+        "name": "Project contribution (60,000) raises project balance only",
+        "expected": "project=60000, central=100000",
+        "actual": "project=60000, central=100000",
+        "ok": true
+    },
+    {
+        "id": "FIN-07",
+        "name": "Allocation of 40,000: central falls, project rises",
+        "expected": "central=60000, project=100000",
+        "actual": "central=60000, project=100000",
+        "ok": true
+    },
+    {
+        "id": "FIN-08",
+        "name": "Allocation above available central funds is rejected",
+        "expected": "exception; central=60000",
+        "actual": "Insufficient central funds. Available: 60,000.00; central=60000",
+        "ok": true
+    },
+    {
+        "id": "FIN-09",
+        "name": "Negative allocation amount is rejected",
+        "expected": "exception",
+        "actual": "Allocation amount must be positive.",
+        "ok": true
+    },
+    {
+        "id": "LN-01",
+        "name": "New loan starts as guarantor_pending",
+        "expected": "guarantor_pending",
+        "actual": "guarantor_pending",
+        "ok": true
+    },
+    {
+        "id": "LN-02",
+        "name": "Approval before guarantor acceptance is refused",
+        "expected": "false \/ guarantor_pending",
+        "actual": "false \/ guarantor_pending",
+        "ok": true
+    },
+    {
+        "id": "LN-03",
+        "name": "A user who is not the named guarantor cannot respond",
+        "expected": "false",
+        "actual": "false",
+        "ok": true
+    },
+    {
+        "id": "LN-04",
+        "name": "Guarantor acceptance moves loan to under_review",
+        "expected": "under_review",
+        "actual": "under_review",
+        "ok": true
+    },
+    {
+        "id": "LN-05",
+        "name": "Disbursement before approval is refused",
+        "expected": "false \/ under_review",
+        "actual": "false \/ under_review",
+        "ok": true
+    },
+    {
+        "id": "LN-06",
+        "name": "Approval at 10% sets total_payable = 27,500",
+        "expected": "approved; 27500",
+        "actual": "approved; 27500.00",
+        "ok": true
+    },
+    {
+        "id": "LN-07",
+        "name": "Approval alone does not change central balance",
+        "expected": "60000",
+        "actual": 60000,
+        "ok": true
+    },
+    {
+        "id": "LN-08",
+        "name": "Disbursement: status repaying, central falls by 25,000",
+        "expected": "repaying; central=35000",
+        "actual": "repaying; central=35000",
+        "ok": true
+    },
+    {
+        "id": "LN-09",
+        "name": "Second disbursement of the same loan is refused (deducted once)",
+        "expected": "false; central=35000",
+        "actual": "false; central=35000",
+        "ok": true
+    },
+    {
+        "id": "LN-10",
+        "name": "Disbursing 90,000 with only 35,000 available is refused",
+        "expected": "false; status approved",
+        "actual": "false; approved",
+        "ok": true
+    },
+    {
+        "id": "LN-11",
+        "name": "Approved loan can still be rejected by Super Admin",
+        "expected": "rejected",
+        "actual": "rejected",
+        "ok": true
+    },
+    {
+        "id": "LN-12",
+        "name": "A rejecting guarantor keeps the loan out of under_review",
+        "expected": "guarantor_pending",
+        "actual": "guarantor_pending",
+        "ok": true
+    },
+    {
+        "id": "LN-13",
+        "name": "Member with an open loan is flagged as having an active loan",
+        "expected": "true",
+        "actual": "true",
+        "ok": true
+    },
+    {
+        "id": "REP-01",
+        "name": "Pending repayment (20,000) does not change central balance",
+        "expected": "35000",
+        "actual": 35000,
+        "ok": true
+    },
+    {
+        "id": "REP-02",
+        "name": "Repayment exceeding remaining payable (incl. pending) is rejected",
+        "expected": "exception",
+        "actual": "Amount exceeds the remaining allowable balance (7,500.00), including repayments already awaiting verification.",
+        "ok": true
+    },
+    {
+        "id": "REP-03",
+        "name": "Another member cannot submit a repayment for this loan",
+        "expected": "exception",
+        "actual": "Loan not found or access denied.",
+        "ok": true
+    },
+    {
+        "id": "REP-04",
+        "name": "Verified repayment adds 20,000 to central balance",
+        "expected": "55000",
+        "actual": 55000,
+        "ok": true
+    },
+    {
+        "id": "REP-05",
+        "name": "Same repayment cannot be verified twice (no double counting)",
+        "expected": "exception; central=55000",
+        "actual": "Repayment not found or already processed.; central=55000",
+        "ok": true
+    },
+    {
+        "id": "REP-06",
+        "name": "Final repayment equal to remaining balance (7,500) accepted",
+        "expected": "pending",
+        "actual": "pending",
+        "ok": true
+    },
+    {
+        "id": "REP-07",
+        "name": "Full repayment marks loan completed; central 62,500",
+        "expected": "completed; central=62500",
+        "actual": "completed; central=62500",
+        "ok": true
+    },
+    {
+        "id": "REP-08",
+        "name": "Completed loan accepts no further repayments",
+        "expected": "exception",
+        "actual": "This loan is not currently accepting repayments.",
+        "ok": true
+    },
+    {
+        "id": "REP-09",
+        "name": "Completed loan principal remains counted as disbursed (not re-added)",
+        "expected": "total_out_loans=25000",
+        "actual": "total_out_loans=25000",
+        "ok": true
+    },
+    {
+        "id": "REP-10",
+        "name": "Member may apply again after the loan is completed",
+        "expected": "false",
+        "actual": "false",
+        "ok": true
+    },
+    {
+        "id": "EXP-01",
+        "name": "Pending expense does not reduce project balance",
+        "expected": "100000",
+        "actual": 100000,
+        "ok": true
+    },
+    {
+        "id": "EXP-02",
+        "name": "Verified expense (30,000) reduces project balance; central unchanged",
+        "expected": "project=70000, central=62500",
+        "actual": "project=70000, central=62500",
+        "ok": true
+    },
+    {
+        "id": "EXP-03",
+        "name": "Expense exceeding project available funds cannot be verified",
+        "expected": "exception",
+        "actual": "Cannot verify: expense amount (999,999.00) exceeds project available funds (70,000.00).",
+        "ok": true
+    },
+    {
+        "id": "EXP-04",
+        "name": "Already-verified expense cannot be processed again",
+        "expected": "exception",
+        "actual": "Expense not found or already processed.",
+        "ok": true
+    },
+    {
+        "id": "SUR-01",
+        "name": "Transferable surplus = min(raised-target=10,000, project cash 70,000)",
+        "expected": "10000",
+        "actual": 10000,
+        "ok": true
+    },
+    {
+        "id": "SUR-02",
+        "name": "Surplus transfer above available surplus is rejected",
+        "expected": "exception",
+        "actual": "Transfer exceeds the available project surplus.",
+        "ok": true
+    },
+    {
+        "id": "SUR-03",
+        "name": "Surplus 10,000: central 72,500; project 60,000",
+        "expected": "central=72500, project=60000",
+        "actual": "central=72500, project=60000",
+        "ok": true
+    },
+    {
+        "id": "SET-01",
+        "name": "Settlement returns remaining 60,000; project 0; completed",
+        "expected": "central=132500, project=0, completed",
+        "actual": "central=132500, project=0, completed",
+        "ok": true
+    },
+    {
+        "id": "SET-02",
+        "name": "A second settlement attempt is rejected",
+        "expected": "exception",
+        "actual": "Project has already been settled.",
+        "ok": true
+    },
+    {
+        "id": "SET-03",
+        "name": "Allocation to a completed project is rejected",
+        "expected": "exception",
+        "actual": "Funds can only be allocated to open or ongoing projects.",
+        "ok": true
+    },
+    {
+        "id": "REC-01",
+        "name": "Independent reconciliation: all verified inflow - outflow = central cash (project cash is 0)",
+        "expected": "132500",
+        "actual": 132500,
+        "ok": true
+    },
+    {
+        "id": "REC-02",
+        "name": "Rejected allocations created no ledger rows (allocations: 40,000 and settlement return only)",
+        "expected": "2",
+        "actual": 2,
+        "ok": true
+    },
+    {
+        "id": "CRD-01",
+        "name": "Borrower credibility reflects history (1 loan, 1 completed, 100% repaid ratio)",
+        "expected": "total=1, completed=1, ratio=1",
+        "actual": "total=1, completed=1, ratio=1",
+        "ok": true
+    },
+    {
+        "id": "CRD-02",
+        "name": "Guarantor trust score is a bounded rule-based value (0-100)",
+        "expected": "0 <= score <= 100",
+        "actual": "score=0",
+        "ok": true
+    }
+]
