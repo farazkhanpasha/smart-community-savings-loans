@@ -2,7 +2,10 @@
 
 **Final Year Project — 2026**
 
-A web-based platform for community fund management and micro-lending.
+A web-based platform for community fund management and micro-lending.\
+
+## Demo Video
+https://github.com/user-attachments/assets/cd8d61d2-d266-4e12-b49e-7caffd484da9
 
 ## Features
 
