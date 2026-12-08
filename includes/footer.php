@@ -1,10 +1,14 @@
-</main>
+      </main>
 
-<footer class="app-footer">
-  <div class="container">
-    <span>© <?= date('Y') ?> <?= e(APP_NAME) ?> · v<?= e(APP_VERSION) ?></span>
-  </div>
-</footer>
+      <footer class="app-footer">
+        <div class="container">
+          <span>© <?= date('Y') ?> <?= e(APP_NAME) ?> · v<?= e(APP_VERSION) ?></span>
+        </div>
+      </footer>
+<?php if (!empty($__user)): ?>
+    </div><!-- /.app-main-wrap -->
+  </div><!-- /.app-shell -->
+<?php endif; ?>
 
 <script>
 (function() {
@@ -19,6 +23,36 @@
     });
   }
 
+  // Desktop sidebar collapse toggle
+  var collapseBtn = document.getElementById('sidebarCollapseToggle');
+  if (collapseBtn) {
+    collapseBtn.addEventListener('click', function() {
+      var collapsed = document.documentElement.classList.toggle('sidebar-collapsed');
+      try { localStorage.setItem('sc-sidebar', collapsed ? 'collapsed' : 'expanded'); } catch (e) {}
+      setTimeout(function() { window.dispatchEvent(new Event('resize')); }, 240);
+    });
+  }
+
+  // Mobile sidebar slide-in drawer
+  var mobileBtn = document.getElementById('sidebarMobileToggle');
+  var sidebar = document.getElementById('appSidebar');
+  var backdrop = document.getElementById('sidebarBackdrop');
+  function setMobileSidebar(open) {
+    if (!sidebar) return;
+    sidebar.classList.toggle('is-open', open);
+    if (backdrop) backdrop.classList.toggle('is-open', open);
+    if (mobileBtn) mobileBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if (mobileBtn && sidebar) {
+    mobileBtn.addEventListener('click', function() {
+      setMobileSidebar(!sidebar.classList.contains('is-open'));
+    });
+  }
+  if (backdrop) {
+    backdrop.addEventListener('click', function() { setMobileSidebar(false); });
+  }
+
+  // Guest mobile nav toggle
   var navToggle = document.getElementById('navToggle');
   var mainNav = document.getElementById('mainNav');
   if (navToggle && mainNav) {
@@ -28,6 +62,7 @@
     });
   }
 
+  // Dropdown menus (user profile menu & any remaining dropdowns)
   document.querySelectorAll('.nav-dropdown .nav-drop-btn').forEach(function(btn) {
     btn.addEventListener('click', function(e) {
       e.stopPropagation();
@@ -55,6 +90,7 @@
     }
   });
 
+  // Password show/hide toggles
   document.querySelectorAll('.pw-toggle').forEach(function(btn) {
     btn.addEventListener('click', function() {
       var wrap = btn.closest('.input-wrap');
