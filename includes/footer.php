@@ -54,6 +54,18 @@
       });
     }
   });
+
+  document.querySelectorAll('.pw-toggle').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var wrap = btn.closest('.input-wrap');
+      var inp = wrap ? wrap.querySelector('input') : null;
+      if (!inp) return;
+      var show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      btn.classList.toggle('is-shown', show);
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    });
+  });
 })();
 </script>
 
