@@ -64,73 +64,176 @@ if ($user['role'] !== 'super_admin') {
 
 $pageTitle = 'Dashboard';
 require __DIR__ . '/../includes/header.php';
+
+$roleLabels = [
+    'super_admin'    => 'Super Admin',
+    'category_admin' => 'Category Admin',
+    'member'         => 'Member',
+];
+$roleDisplay = $roleLabels[$user['role']] ?? ucwords(str_replace('_', ' ', (string)$user['role']));
 ?>
 
-<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24px; flex-wrap: wrap;">
+<div class="dashboard-header">
     <div>
-        <h1 style="margin: 0;">Hello, <?= e($user['full_name']) ?> 👋</h1>
-        <p style="color:var(--text-dim); margin-top: 4px;">Welcome to your <b><?= e($user['role']) ?></b> dashboard.</p>
+        <h1>Hello, <?= e($user['full_name']) ?></h1>
+        <p class="dashboard-subtitle">
+            Welcome to your <span class="dashboard-role-badge"><?= e($roleDisplay) ?></span> dashboard.
+        </p>
     </div>
     <?php if ($pendingGuaranteesCount > 0): ?>
-        <a href="<?= e(BASE_URL) ?>public/loans/list.php#guarantor-requests" 
-           class="pill" style="background: var(--warning); color: #000; text-decoration: none; font-weight: 600;">
-            ⚠️ <?= $pendingGuaranteesCount ?> Pending Guarantor Request<?= $pendingGuaranteesCount > 1 ? 's' : '' ?>
+        <a href="<?= e(BASE_URL) ?>public/loans/list.php#guarantor-requests" class="guarantor-alert-pill">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+            </svg>
+            <?= $pendingGuaranteesCount ?> Pending Guarantor Request<?= $pendingGuaranteesCount > 1 ? 's' : '' ?>
         </a>
     <?php endif; ?>
 </div>
 
-<div class="dashboard-layout" style="display: grid; grid-template-columns: 1fr 300px; gap: 24px;">
-    
+<div class="dashboard-layout">
+
     <!-- MAIN CONTENT -->
     <div class="dashboard-main">
-        
+
         <!-- TOP STATS GRID -->
-        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+        <div class="grid">
             <?php if ($user['role'] === 'super_admin'): ?>
-                <div class="stat"><div class="label">Total Members</div><div class="value"><?= $userStats['total_members'] ?></div></div>
-                <div class="stat"><div class="label">Central Fund</div><div class="value" style="color:var(--success);"><?= money($centralPos['available']) ?></div></div>
-                <div class="stat"><div class="label">Active Loans</div><div class="value"><?= $loanStats['active'] ?></div></div>
-                <div class="stat"><div class="label">Pending Actions</div><div class="value" style="color:var(--warning);"><?= $pendingContrib + $pendingExpense + $userStats['pending_users'] ?></div></div>
-            
+                <a class="stat" href="<?= e(BASE_URL) ?>public/users/list.php">
+                    <div class="stat-top">
+                        <div class="label">Total Members</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        </span>
+                    </div>
+                    <div class="value"><?= $userStats['total_members'] ?></div>
+                </a>
+                <a class="stat stat-success" href="<?= e(BASE_URL) ?>public/funds.php">
+                    <div class="stat-top">
+                        <div class="label">Central Fund</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+                        </span>
+                    </div>
+                    <div class="value" style="color:var(--success);"><?= money($centralPos['available']) ?></div>
+                </a>
+                <a class="stat" href="<?= e(BASE_URL) ?>public/loans/manage.php">
+                    <div class="stat-top">
+                        <div class="label">Active Loans</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                        </span>
+                    </div>
+                    <div class="value"><?= $loanStats['active'] ?></div>
+                </a>
+                <a class="stat stat-warning" href="<?= e(BASE_URL) ?>public/contributions/verify.php">
+                    <div class="stat-top">
+                        <div class="label">Pending Actions</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        </span>
+                    </div>
+                    <div class="value" style="color:var(--warning);"><?= $pendingContrib + $pendingExpense + $userStats['pending_users'] ?></div>
+                </a>
+
             <?php elseif ($user['role'] === 'category_admin'): ?>
-                <div class="stat"><div class="label">My Projects</div><div class="value"><?= count($projectIds) ?></div></div>
-                <div class="stat"><div class="label">Pending Contributions</div><div class="value" style="color:var(--warning);"><?= $pendingContrib ?></div></div>
-                <div class="stat"><div class="label">Pending Expenses</div><div class="value" style="color:var(--warning);"><?= $pendingExpense ?></div></div>
-            
+                <a class="stat" href="<?= e(BASE_URL) ?>public/projects/my.php">
+                    <div class="stat-top">
+                        <div class="label">My Projects</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                        </span>
+                    </div>
+                    <div class="value"><?= count($projectIds) ?></div>
+                </a>
+                <a class="stat stat-warning" href="<?= e(BASE_URL) ?>public/contributions/verify.php">
+                    <div class="stat-top">
+                        <div class="label">Pending Contributions</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        </span>
+                    </div>
+                    <div class="value" style="color:var(--warning);"><?= $pendingContrib ?></div>
+                </a>
+                <a class="stat stat-warning" href="<?= e(BASE_URL) ?>public/expenses/list.php">
+                    <div class="stat-top">
+                        <div class="label">Pending Expenses</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+                        </span>
+                    </div>
+                    <div class="value" style="color:var(--warning);"><?= $pendingExpense ?></div>
+                </a>
+
             <?php else: ?>
-                <div class="stat"><div class="label">My Contributions</div><div class="value" style="color:var(--success);"><?= money($myTotals['verified']) ?></div></div>
-                <div class="stat"><div class="label">Pending Verification</div><div class="value" style="color:var(--warning);"><?= money($myTotals['pending']) ?></div></div>
-                <div class="stat"><div class="label">My Active Loans</div><div class="value"><?= count($myActiveLoans) ?></div></div>
+                <a class="stat stat-success" href="<?= e(BASE_URL) ?>public/contributions/list.php">
+                    <div class="stat-top">
+                        <div class="label">My Contributions</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        </span>
+                    </div>
+                    <div class="value" style="color:var(--success);"><?= money($myTotals['verified']) ?></div>
+                </a>
+                <a class="stat stat-warning" href="<?= e(BASE_URL) ?>public/contributions/list.php">
+                    <div class="stat-top">
+                        <div class="label">Pending Verification</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        </span>
+                    </div>
+                    <div class="value" style="color:var(--warning);"><?= money($myTotals['pending']) ?></div>
+                </a>
+                <a class="stat" href="<?= e(BASE_URL) ?>public/loans/list.php">
+                    <div class="stat-top">
+                        <div class="label">My Active Loans</div>
+                        <span class="stat-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                        </span>
+                    </div>
+                    <div class="value"><?= count($myActiveLoans) ?></div>
+                </a>
             <?php endif; ?>
         </div>
 
         <!-- CHART CARD -->
-        <div class="card" style="margin-top: 24px;">
-            <?php if ($user['role'] === 'super_admin'): ?>
-                <h2 style="margin-top:0;">Community Fund Activity</h2>
-                <p style="color:var(--text-dim); font-size:13px;">Verified contributions, expenses, and loans (Last 6 Months).</p>
-                <div style="height: 300px; margin-top: 16px;"><canvas id="mainChart"></canvas></div>
-            <?php elseif ($user['role'] === 'category_admin'): ?>
-                <h2 style="margin-top:0;">Project Funding Status</h2>
-                <p style="color:var(--text-dim); font-size:13px;">Budget vs Expenses for your assigned projects.</p>
-                <div style="height: 300px; margin-top: 16px;"><canvas id="mainChart"></canvas></div>
-            <?php else: ?>
-                <h2 style="margin-top:0;">My Contribution History</h2>
-                <p style="color:var(--text-dim); font-size:13px;">Your verified contributions over the last 6 months.</p>
-                <div style="height: 300px; margin-top: 16px;"><canvas id="mainChart"></canvas></div>
-            <?php endif; ?>
+        <div class="card">
+            <div class="chart-card-head">
+                <div>
+                    <?php if ($user['role'] === 'super_admin'): ?>
+                        <h2 style="margin:0 0 4px;">Community Fund Activity</h2>
+                        <p style="color:var(--text-dim); font-size:13.5px; margin:0;">Verified contributions, expenses, and loans (Last 6 Months).</p>
+                    <?php elseif ($user['role'] === 'category_admin'): ?>
+                        <h2 style="margin:0 0 4px;">Project Funding Status</h2>
+                        <p style="color:var(--text-dim); font-size:13.5px; margin:0;">Budget vs Expenses for your assigned projects.</p>
+                    <?php else: ?>
+                        <h2 style="margin:0 0 4px;">My Contribution History</h2>
+                        <p style="color:var(--text-dim); font-size:13.5px; margin:0;">Your verified contributions over the last 6 months.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
         </div>
 
         <!-- PENDING TASKS FOR ADMINS -->
         <?php if ($user['role'] !== 'member' && ($pendingContrib > 0 || $pendingExpense > 0)): ?>
-            <div class="card" style="margin-top: 24px; border-left: 4px solid var(--warning);">
-                <h3 style="margin-top:0;">📝 Pending Tasks</h3>
-                <ul style="padding-left: 20px; margin: 0;">
+            <div class="card pending-tasks-card">
+                <h3 style="margin:0;">Pending Tasks</h3>
+                <ul class="pending-task-list">
                     <?php if ($pendingContrib > 0): ?>
-                        <li><a href="<?= e(BASE_URL) ?>public/contributions/verify.php"><?= $pendingContrib ?> Contributions awaiting verification</a></li>
+                        <li>
+                            <a href="<?= e(BASE_URL) ?>public/contributions/verify.php">
+                                <span><?= $pendingContrib ?> Contribution<?= $pendingContrib > 1 ? 's' : '' ?> awaiting verification</span>
+                                <span aria-hidden="true">→</span>
+                            </a>
+                        </li>
                     <?php endif; ?>
                     <?php if ($pendingExpense > 0): ?>
-                        <li><a href="<?= e(BASE_URL) ?>public/expenses/verify.php"><?= $pendingExpense ?> Expenses awaiting verification</a></li>
+                        <li>
+                            <a href="<?= e(BASE_URL) ?>public/expenses/verify.php">
+                                <span><?= $pendingExpense ?> Expense<?= $pendingExpense > 1 ? 's' : '' ?> awaiting verification</span>
+                                <span aria-hidden="true">→</span>
+                            </a>
+                        </li>
                     <?php endif; ?>
                 </ul>
             </div>
@@ -139,15 +242,15 @@ require __DIR__ . '/../includes/header.php';
 
     <!-- SIDEBAR -->
     <div class="dashboard-sidebar">
-        
+
         <!-- COMPLAINTS CARD -->
-        <div class="card" style="background: rgba(56,189,248,.05); margin-bottom: 16px;">
-            <h3 style="margin-top:0;">💬 Help & Support</h3>
+        <div class="card support-card">
+            <h3 style="margin:0 0 8px;">Help &amp; Support</h3>
             <?php if ($user['role'] === 'super_admin'): ?>
-                <p style="font-size: 13px;"><?= $complaintCounts['open'] ?> open complaints.</p>
-                <a href="<?= e(BASE_URL) ?>public/complaints/manage.php" class="btn btn-block">Manage Complaints</a>
+                <p style="font-size: 13.5px; color: var(--text-dim); margin: 0 0 14px;"><?= $complaintCounts['open'] ?> open complaint<?= $complaintCounts['open'] === 1 ? '' : 's' ?>.</p>
+                <a href="<?= e(BASE_URL) ?>public/complaints/manage.php" class="btn btn-primary btn-block">Manage Complaints</a>
             <?php else: ?>
-                <p style="font-size: 13px;">Got a question or issue?</p>
+                <p style="font-size: 13.5px; color: var(--text-dim); margin: 0 0 14px;">Got a question or issue? Reach out to community admins.</p>
                 <a href="<?= e(BASE_URL) ?>public/complaints/new.php" class="btn btn-block btn-primary">Submit Complaint</a>
                 <a href="<?= e(BASE_URL) ?>public/complaints/my.php" class="btn btn-block btn-ghost" style="margin-top: 8px;">My History</a>
             <?php endif; ?>
@@ -155,50 +258,74 @@ require __DIR__ . '/../includes/header.php';
 
         <!-- QUICK LINKS -->
         <div class="card">
-            <h3 style="margin-top:0;">🔗 Quick Links</h3>
-            <div style="display: flex; flex-direction: column; gap: 8px;">
-                <a href="<?= e(BASE_URL) ?>public/projects/list.php" class="sidebar-link">📂 Browse Projects</a>
-                <a href="<?= e(BASE_URL) ?>public/funds.php" class="sidebar-link">💰 Community Fund</a>
-                <a href="<?= e(BASE_URL) ?>public/announcements/list.php" class="sidebar-link">📣 Announcements</a>
-                <a href="<?= e(BASE_URL) ?>public/polls/list.php" class="sidebar-link">🗳 Community Polls</a>
-                <a href="<?= e(BASE_URL) ?>public/gallery/list.php" class="sidebar-link">🖼 Media Gallery</a>
-                <a href="<?= e(BASE_URL) ?>public/activity.php" class="sidebar-link">📰 Activity Feed</a>
-                <hr style="margin: 8px 0; border: 0; border-top: 1px solid var(--border);">
-                
+            <h3 style="margin:0 0 12px;">Quick Links</h3>
+            <div class="sidebar-links">
+                <a href="<?= e(BASE_URL) ?>public/projects/list.php" class="sidebar-link">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                    Browse Projects
+                </a>
+                <a href="<?= e(BASE_URL) ?>public/funds.php" class="sidebar-link">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+                    Community Fund
+                </a>
+                <a href="<?= e(BASE_URL) ?>public/announcements/list.php" class="sidebar-link">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+                    Announcements
+                </a>
+                <a href="<?= e(BASE_URL) ?>public/polls/list.php" class="sidebar-link">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+                    Community Polls
+                </a>
+                <a href="<?= e(BASE_URL) ?>public/gallery/list.php" class="sidebar-link">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                    Media Gallery
+                </a>
+                <a href="<?= e(BASE_URL) ?>public/activity.php" class="sidebar-link">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    Activity Feed
+                </a>
+                <hr class="sidebar-divider">
+
                 <?php if ($user['role'] === 'member'): ?>
-                    <a href="<?= e(BASE_URL) ?>public/contributions/add.php" class="sidebar-link">💸 Make Contribution</a>
-                    <a href="<?= e(BASE_URL) ?>public/loans/apply.php" class="sidebar-link">💵 Apply for Loan</a>
+                    <a href="<?= e(BASE_URL) ?>public/contributions/add.php" class="sidebar-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+                        Make Contribution
+                    </a>
+                    <a href="<?= e(BASE_URL) ?>public/loans/apply.php" class="sidebar-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                        Apply for Loan
+                    </a>
                 <?php elseif ($user['role'] === 'category_admin'): ?>
-                    <a href="<?= e(BASE_URL) ?>public/expenses/add.php" class="sidebar-link">🧾 Submit Expense</a>
-                    <a href="<?= e(BASE_URL) ?>public/projects/my.php" class="sidebar-link">📁 My Projects</a>
-                    <a href="<?= e(BASE_URL) ?>public/allocations/my.php" class="sidebar-link">💰 Project Allocations</a>
+                    <a href="<?= e(BASE_URL) ?>public/expenses/add.php" class="sidebar-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/></svg>
+                        Submit Expense
+                    </a>
+                    <a href="<?= e(BASE_URL) ?>public/projects/my.php" class="sidebar-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                        My Projects
+                    </a>
+                    <a href="<?= e(BASE_URL) ?>public/allocations/my.php" class="sidebar-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        Project Allocations
+                    </a>
                 <?php else: ?>
-                    <a href="<?= e(BASE_URL) ?>public/users/list.php" class="sidebar-link">👥 Manage Users</a>
-                    <a href="<?= e(BASE_URL) ?>public/loans/manage.php" class="sidebar-link">💳 Manage Loans</a>
-                    <a href="<?= e(BASE_URL) ?>public/audit/list.php" class="sidebar-link">🛡 Audit Log</a>
+                    <a href="<?= e(BASE_URL) ?>public/users/list.php" class="sidebar-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        Manage Users
+                    </a>
+                    <a href="<?= e(BASE_URL) ?>public/loans/manage.php" class="sidebar-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                        Manage Loans
+                    </a>
+                    <a href="<?= e(BASE_URL) ?>public/audit/list.php" class="sidebar-link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+                        Audit Log
+                    </a>
                 <?php endif; ?>
             </div>
         </div>
     </div>
 </div>
-
-<style>
-.sidebar-link {
-    text-decoration: none;
-    color: var(--text);
-    font-size: 14px;
-    padding: 8px;
-    border-radius: 6px;
-    transition: background 0.2s;
-}
-.sidebar-link:hover {
-    background: var(--bg-elev);
-    color: var(--primary);
-}
-@media (max-width: 900px) {
-    .dashboard-layout { grid-template-columns: 1fr; }
-}
-</style>
 
 <script>
 window.addEventListener('load', function() {
@@ -209,6 +336,17 @@ window.addEventListener('load', function() {
         return;
     }
 
+    function readChartTheme() {
+        const s = getComputedStyle(document.documentElement);
+        return {
+            tick: s.getPropertyValue('--chart-tick').trim() || '#94a3b8',
+            grid: s.getPropertyValue('--chart-grid').trim() || 'rgba(148,163,184,0.12)',
+            tooltipBg: s.getPropertyValue('--chart-tooltip-bg').trim() || '#1e293b',
+            tooltipText: s.getPropertyValue('--chart-tooltip-text').trim() || '#f1f5f9',
+            tooltipBorder: s.getPropertyValue('--chart-tooltip-border').trim() || '#334155',
+        };
+    }
+
     const role = '<?= $user['role'] ?>';
     const labels = <?= json_encode($chartLabels) ?>;
     const data1 = <?= json_encode($chartData1) ?>;
@@ -217,31 +355,76 @@ window.addEventListener('load', function() {
 
     const datasets = [];
     if (role === 'super_admin') {
-        datasets.push({ label: 'Contributions', data: data1, backgroundColor: '#22c55e', borderRadius: 4 });
-        datasets.push({ label: 'Expenses', data: data2, backgroundColor: '#ef4444', borderRadius: 4 });
-        datasets.push({ label: 'Loans', data: data3, backgroundColor: '#f59e0b', borderRadius: 4 });
+        datasets.push({ label: 'Contributions', data: data1, backgroundColor: '#22c55e', borderRadius: 6, maxBarThickness: 36 });
+        datasets.push({ label: 'Expenses', data: data2, backgroundColor: '#ef4444', borderRadius: 6, maxBarThickness: 36 });
+        datasets.push({ label: 'Loans', data: data3, backgroundColor: '#f59e0b', borderRadius: 6, maxBarThickness: 36 });
     } else if (role === 'category_admin') {
-        datasets.push({ label: 'Funding (Contrib + Alloc)', data: data1, backgroundColor: '#38bdf8', borderRadius: 4 });
-        datasets.push({ label: 'Expenses', data: data2, backgroundColor: '#ef4444', borderRadius: 4 });
+        datasets.push({ label: 'Funding (Contrib + Alloc)', data: data1, backgroundColor: '#38bdf8', borderRadius: 6, maxBarThickness: 40 });
+        datasets.push({ label: 'Expenses', data: data2, backgroundColor: '#ef4444', borderRadius: 6, maxBarThickness: 40 });
     } else {
-        datasets.push({ label: 'My Contributions', data: data1, backgroundColor: '#22c55e', borderRadius: 4 });
+        datasets.push({
+            label: 'My Contributions',
+            data: data1,
+            borderColor: '#22c55e',
+            backgroundColor: 'rgba(34, 197, 94, 0.16)',
+            borderWidth: 2.5,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            tension: 0.35,
+            fill: true
+        });
     }
 
-    new Chart(ctx, {
+    const t = readChartTheme();
+    const chart = new Chart(ctx, {
         type: role === 'member' ? 'line' : 'bar',
         data: { labels, datasets },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { 
-                legend: { position: 'bottom', labels: { color: '#94a3b8' } },
-                tooltip: { backgroundColor: '#1e293b' }
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { position: 'bottom', labels: { color: t.tick, usePointStyle: true, padding: 16 } },
+                tooltip: {
+                    backgroundColor: t.tooltipBg,
+                    titleColor: t.tooltipText,
+                    bodyColor: t.tooltipText,
+                    borderColor: t.tooltipBorder,
+                    borderWidth: 1,
+                    padding: 10,
+                    callbacks: {
+                        label: function(item) {
+                            const val = Number(item.parsed.y || 0);
+                            return ' ' + item.dataset.label + ': Rs. ' + val.toLocaleString();
+                        }
+                    }
+                }
             },
             scales: {
-                x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
-                y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+                x: { ticks: { color: t.tick }, grid: { display: false } },
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        color: t.tick,
+                        callback: function(v) { return 'Rs. ' + Number(v).toLocaleString(); }
+                    },
+                    grid: { color: t.grid }
+                }
             }
         }
+    });
+
+    window.addEventListener('themechange', function() {
+        const next = readChartTheme();
+        chart.options.plugins.legend.labels.color = next.tick;
+        chart.options.plugins.tooltip.backgroundColor = next.tooltipBg;
+        chart.options.plugins.tooltip.titleColor = next.tooltipText;
+        chart.options.plugins.tooltip.bodyColor = next.tooltipText;
+        chart.options.plugins.tooltip.borderColor = next.tooltipBorder;
+        chart.options.scales.x.ticks.color = next.tick;
+        chart.options.scales.y.ticks.color = next.tick;
+        chart.options.scales.y.grid.color = next.grid;
+        chart.update();
     });
 });
 </script>
