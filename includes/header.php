@@ -33,7 +33,7 @@ $__chevronSvg = '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="cu
 
 $pageTitle = $pageTitle ?? APP_NAME;
 ?><!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark"<?= !empty($__htmlClass) ? ' class="' . e($__htmlClass) . '"' : '' ?>>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -230,7 +230,7 @@ $pageTitle = $pageTitle ?? APP_NAME;
   </div>
 </header>
 
-<main class="container">
+<main class="<?= !empty($__fullWidthMain) ? 'main-full' : 'container' ?>">
 <?php if ($msg = flash('success')): ?>
   <div class="alert alert-success"><?= e($msg) ?></div>
 <?php endif; ?>
