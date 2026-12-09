@@ -237,11 +237,18 @@ require __DIR__ . '/../../includes/header.php';
           <div style="color:var(--text-dim); font-size:12px;"><?= e($g['email']) ?></div>
         </div>
         <div style="text-align:right;">
-          <div style="color:<?= $gcolor ?>; font-weight:600; font-size:13px;">
+          <?php
+            $gBadge = match($g['status']) {
+                'accepted' => 'badge-success',
+                'rejected' => 'badge-danger',
+                default    => 'badge-warning',
+            };
+          ?>
+          <span class="badge <?= $gBadge ?>">
             <?= e(ucfirst($g['status'])) ?>
-          </div>
+          </span>
           <?php if ($g['responded_at']): ?>
-            <div style="color:var(--text-dim); font-size:11px;">
+            <div style="color:var(--text-dim); font-size:11px; margin-top:4px;">
               <?= e(date('d M Y', strtotime($g['responded_at']))) ?>
             </div>
           <?php endif; ?>
@@ -278,26 +285,20 @@ require __DIR__ . '/../../includes/header.php';
         </div>
 
         <?php if ($gc['has_active_loan']): ?>
-          <div style="margin-top:10px; padding:8px 12px; background:rgba(239,68,68,.1);
-                      border:1px solid rgba(239,68,68,.3); border-radius:6px;
-                      color:#fca5a5; font-size:12px;">
+          <div class="inline-warn inline-warn-danger">
             ⚠️ This guarantor currently has an active loan. Their ability to cover
             the borrower's obligations may be limited.
           </div>
         <?php endif; ?>
 
         <?php if (!empty($gc['has_defaulted_loan'])): ?>
-          <div style="margin-top:10px; padding:8px 12px; background:rgba(239,68,68,.1);
-                      border:1px solid rgba(239,68,68,.3); border-radius:6px;
-                      color:#fca5a5; font-size:12px;">
+          <div class="inline-warn inline-warn-danger">
             ⚠️ This guarantor has <?= (int)$gc['loans_defaulted'] ?> defaulted loan(s) on record.
           </div>
         <?php endif; ?>
 
         <?php if ($gc['contributed'] == 0 && $gc['age_days'] < 30): ?>
-          <div style="margin-top:10px; padding:8px 12px; background:rgba(245,158,11,.1);
-                      border:1px solid rgba(245,158,11,.3); border-radius:6px;
-                      color:#fcd34d; font-size:12px;">
+          <div class="inline-warn inline-warn-warning">
             ⚠️ Recent member with no contribution history. Consider requesting a
             more established guarantor.
           </div>

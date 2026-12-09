@@ -180,7 +180,7 @@ require __DIR__ . '/../../includes/header.php';
               <td style="padding:8px;">
                 <?= e($c['member_name']) ?>
                 <?php if ((int)$c['member_id'] === (int)$user['id']): ?>
-                  <div><span class="pill" style="color:var(--warning);">Your contribution (proof visible to community)</span></div>
+                  <div style="margin-top:4px;"><span class="badge badge-warning">Your contribution (proof visible to community)</span></div>
                 <?php endif; ?>
                 <div style="font-size:11px; color:var(--text-dim);"><?= e($c['member_email']) ?></div>
               </td>
@@ -195,7 +195,7 @@ require __DIR__ . '/../../includes/header.php';
                     <div style="font-size:11px; color:var(--text-dim);">Assigned to: <?= e($c['project_admin_name']) ?></div>
                   <?php endif; ?>
                 <?php else: ?>
-                  <span class="pill">General Fund</span>
+                  <span class="badge badge-info">General Fund</span>
                 <?php endif; ?>
               </td>
               <td style="padding:8px; font-weight:600;"><?= money($c['amount']) ?></td>

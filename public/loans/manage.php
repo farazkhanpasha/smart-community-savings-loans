@@ -51,10 +51,10 @@ require __DIR__ . '/../../includes/header.php';
 <p style="color:var(--text-dim);">Review applications, set interest, approve, and track repayment.</p>
 
 <div class="grid" style="margin:20px 0;">
-  <div class="stat"><div class="label">Under Review</div>   <div class="value" style="color:var(--warning);"><?= $countReview ?></div></div>
-  <div class="stat"><div class="label">Active</div>         <div class="value" style="color:var(--primary);"><?= $countActive ?></div></div>
-  <div class="stat"><div class="label">Completed</div>      <div class="value" style="color:var(--success);"><?= $countDone ?></div></div>
-  <div class="stat"><div class="label">Rejected</div>       <div class="value" style="color:var(--danger);"><?= $countRej ?></div></div>
+  <a class="stat stat-warning" href="?status=review"><div class="label">Under Review</div><div class="value" style="color:var(--warning);"><?= $countReview ?></div></a>
+  <a class="stat" href="?status=active"><div class="label">Active</div><div class="value" style="color:var(--primary);"><?= $countActive ?></div></a>
+  <a class="stat stat-success" href="?status=completed"><div class="label">Completed</div><div class="value" style="color:var(--success);"><?= $countDone ?></div></a>
+  <a class="stat stat-danger" href="?status=rejected"><div class="label">Rejected</div><div class="value" style="color:var(--danger);"><?= $countRej ?></div></a>
 </div>
 
 <div class="card">
@@ -72,14 +72,14 @@ require __DIR__ . '/../../includes/header.php';
     <?php endif; ?>
   </form>
 
-  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
+  <div class="filter-bar">
     <strong>Filter:</strong>
-    <a class="btn btn-ghost" href="manage.php<?= $search !== '' ? '?q='.urlencode($search) : '' ?>">All</a>
-    <a class="btn btn-ghost" href="?status=guarantor_pending<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Awaiting Guarantors</a>
-    <a class="btn btn-ghost" href="?status=review<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Under Review</a>
-    <a class="btn btn-ghost" href="?status=active<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Active</a>
-    <a class="btn btn-ghost" href="?status=completed<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Completed</a>
-    <a class="btn btn-ghost" href="?status=rejected<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Rejected</a>
+    <a class="btn <?= $statusFilter === null ? 'btn-primary' : 'btn-ghost' ?>" href="manage.php<?= $search !== '' ? '?q='.urlencode($search) : '' ?>">All</a>
+    <a class="btn <?= $statusFilter === 'guarantor_pending' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=guarantor_pending<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Awaiting Guarantors</a>
+    <a class="btn <?= $statusFilter === 'review' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=review<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Under Review</a>
+    <a class="btn <?= $statusFilter === 'active' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=active<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Active</a>
+    <a class="btn <?= $statusFilter === 'completed' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=completed<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Completed</a>
+    <a class="btn <?= $statusFilter === 'rejected' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=rejected<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Rejected</a>
   </div>
 
   <?php if ($search !== ''): ?>
@@ -111,18 +111,18 @@ require __DIR__ . '/../../includes/header.php';
         <tbody>
         <?php foreach ($loans as $l):
           $lwb = loan_with_balance((int)$l['id']);
-          $color = match(true) {
-            in_array($l['status'], ['rejected','defaulted'], true) => 'var(--danger)',
-            $l['status'] === 'completed'                            => 'var(--success)',
-            in_array($l['status'], ['approved','disbursed','repaying'], true) => 'var(--primary)',
-            $l['status'] === 'under_review'                         => 'var(--warning)',
-            default                                                 => 'var(--text-dim)',
+          $badgeCls = match(true) {
+            in_array($l['status'], ['rejected','defaulted'], true)            => 'badge-danger',
+            $l['status'] === 'completed'                                      => 'badge-success',
+            in_array($l['status'], ['approved','disbursed','repaying'], true) => 'badge-info',
+            in_array($l['status'], ['under_review','pending','guarantor_pending'], true) => 'badge-warning',
+            default                                                           => 'badge-neutral',
           };
         ?>
           <tr style="border-bottom:1px solid var(--border);
-                     <?= $focusId === (int)$l['id'] ? 'background:rgba(56,189,248,.08);' : '' ?>">
+                     <?= $focusId === (int)$l['id'] ? 'background:var(--primary-soft);' : '' ?>">
             <td style="padding:8px; color:var(--text-dim);"><?= (int)$l['id'] ?></td>
-            <td style="padding:8px;"><?= e($l['member_name']) ?></td>
+            <td style="padding:8px; font-weight:500;"><?= e($l['member_name']) ?></td>
             <td style="padding:8px; font-weight:600;"><?= money($l['amount']) ?></td>
             <td style="padding:8px;"><?= (float)$l['interest_percent'] ?>%</td>
             <td style="padding:8px;"><?= money($l['total_payable']) ?></td>
@@ -130,8 +130,8 @@ require __DIR__ . '/../../includes/header.php';
             <td style="padding:8px; color:var(--warning);">
               <?= $lwb['remaining'] > 0 ? money($lwb['remaining']) : '—' ?>
             </td>
-            <td style="padding:8px; color:<?= $color ?>; font-weight:600;">
-              <?= e(str_replace('_', ' ', $l['status'])) ?>
+            <td style="padding:8px;">
+              <span class="badge <?= $badgeCls ?>"><?= e(ucwords(str_replace('_', ' ', $l['status']))) ?></span>
             </td>
             <td style="padding:8px; color:var(--text-dim); font-size:12px;">
               <?= e(date('d M Y', strtotime($l['created_at']))) ?>

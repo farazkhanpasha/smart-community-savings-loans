@@ -368,7 +368,7 @@ require __DIR__ . '/../includes/header.php';
   padding: 14px 22px;
   text-align: center;
   min-width: 200px;
-  box-shadow: 0 4px 12px rgba(0,0,0,.18);
+  box-shadow: var(--shadow-sm);
   transition: transform .15s, border-color .15s;
 }
 .mf-node:hover { transform: translateY(-2px); border-color: var(--primary); }
@@ -394,10 +394,10 @@ require __DIR__ . '/../includes/header.php';
   letter-spacing: .05em;
   white-space: nowrap;
 }
-.mf-badge-green  { background: rgba(34,197,94,.15);  color: #86efac; }
-.mf-badge-blue   { background: rgba(56,189,248,.15); color: #7dd3fc; }
-.mf-badge-orange { background: rgba(245,158,11,.15); color: #fcd34d; }
-.mf-badge-red    { background: rgba(239,68,68,.15);  color: #fca5a5; }
+.mf-badge-green  { background: var(--success-soft); color: var(--success-text); }
+.mf-badge-blue   { background: var(--info-soft);    color: var(--info-text); }
+.mf-badge-orange { background: var(--warning-soft); color: var(--warning-text); }
+.mf-badge-red    { background: var(--danger-soft);  color: var(--danger-text); }
 
 /* Fork connector beneath Members node */
 .mf-fork {

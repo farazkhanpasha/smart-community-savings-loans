@@ -43,9 +43,9 @@ require __DIR__ . '/../../includes/header.php';
 <?php if ($poll['is_active'] === 0 || $poll['closes_at']): ?>
   <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
     <?php if ($isClosed): ?>
-      <span class="pill" style="background:rgba(148,163,184,.2); color:#94a3b8;">Closed</span>
+      <span class="badge badge-neutral">Closed</span>
     <?php else: ?>
-      <span class="pill" style="background:rgba(34,197,94,.2); color:#86efac;">Open</span>
+      <span class="badge badge-success">Open</span>
     <?php endif; ?>
     <?php if ($poll['closes_at']): ?>
       <span style="color:var(--text-dim); font-size:13px;">
@@ -74,8 +74,7 @@ require __DIR__ . '/../../includes/header.php';
     <p style="color:var(--text-dim);">Cast your vote:</p>
     <form method="post">
       <?php foreach ($options as $o): ?>
-        <label style="display:flex; align-items:center; gap:10px; padding:12px; margin-bottom:8px;
-                      border:1px solid var(--border); border-radius:var(--radius); cursor:pointer;">
+        <label class="poll-option-label">
           <input type="radio" name="option_id" value="<?= (int)$o['id'] ?>" required>
           <span><?= e($o['option_text']) ?></span>
         </label>
