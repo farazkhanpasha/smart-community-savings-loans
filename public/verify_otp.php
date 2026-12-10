@@ -70,35 +70,122 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$pageTitle = 'Verify Email';
+$__fullWidthMain = true;
+$pageTitle       = 'Verify Email';
 require __DIR__ . '/../includes/header.php';
+
+$authAsideKicker = 'ACCOUNT SECURITY';
+$authAsideTitle  = 'Confirm your email address.';
+$authAsideText   = 'We verify every new member email before admin approval to keep community accounts and records trustworthy.';
+$authBackHref    = BASE_URL . 'public/login.php';
+$authBackLabel   = 'Back to sign in';
 ?>
-<div class="auth-wrap">
-  <div class="brand-line">
-    <h1>Verify your email</h1>
-    <p>Enter the 6-digit code sent to <b><?= e($userRow['email']) ?></b></p>
-  </div>
 
-  <div class="card">
-    <?php foreach ($errors as $err): ?>
-      <div class="alert alert-error"><?= e($err) ?></div>
-    <?php endforeach; ?>
+<div class="auth-shell">
+  <?php require __DIR__ . '/../includes/auth_aside.php'; ?>
 
+  <section class="auth-panel">
+    <div class="auth-card">
+      <a class="auth-mobile-back" href="<?= e(BASE_URL) ?>public/login.php">← Back to sign in</a>
 
-    <form method="post">
-      <div class="form-group">
-        <label>6-digit code</label>
-        <input class="form-control" type="text" name="otp" inputmode="numeric"
-               pattern="\d{6}" maxlength="6" required autofocus
-               style="letter-spacing:6px; font-size:20px; text-align:center;">
+      <div class="auth-head">
+        <h1>Verify your email</h1>
+        <p>Enter the 6-digit code sent to <b><?= e($userRow['email']) ?></b></p>
       </div>
-      <button class="btn btn-primary btn-block" type="submit">Verify</button>
-    </form>
 
-    <form method="post" style="margin-top:14px; text-align:center;">
-      <input type="hidden" name="action" value="resend">
-      <button class="btn btn-ghost" type="submit">Resend code</button>
-    </form>
-  </div>
+      <?php foreach ($errors as $err): ?>
+        <div class="alert alert-error"><?= e($err) ?></div>
+      <?php endforeach; ?>
+
+      <form method="post" id="otpForm">
+        <div class="form-group">
+          <label for="otpInput">6-digit code</label>
+          <input id="otpInput" class="form-control" type="text" name="otp" inputmode="numeric"
+                 pattern="\d{6}" maxlength="6" autocomplete="one-time-code" required autofocus
+                 style="letter-spacing:6px; font-size:20px; text-align:center;">
+          <div class="otp-boxes" id="otpBoxes" style="display:none;" aria-label="6-digit verification code">
+            <input type="text" class="otp-box" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1">
+            <input type="text" class="otp-box" inputmode="numeric" maxlength="1" aria-label="Digit 2">
+            <input type="text" class="otp-box" inputmode="numeric" maxlength="1" aria-label="Digit 3">
+            <input type="text" class="otp-box" inputmode="numeric" maxlength="1" aria-label="Digit 4">
+            <input type="text" class="otp-box" inputmode="numeric" maxlength="1" aria-label="Digit 5">
+            <input type="text" class="otp-box" inputmode="numeric" maxlength="1" aria-label="Digit 6">
+          </div>
+          <div class="form-help">Tip: You can paste all 6 digits at once.</div>
+        </div>
+        <button class="btn btn-primary btn-block auth-submit" type="submit">Verify email</button>
+      </form>
+
+      <form method="post" class="auth-foot" style="border-top:1px solid var(--border);">
+        <input type="hidden" name="action" value="resend">
+        <span style="display:block; margin-bottom:10px;">Didn't receive a code?</span>
+        <button class="btn btn-ghost btn-block" type="submit">Resend code</button>
+      </form>
+    </div>
+  </section>
 </div>
+
+<script>
+(function() {
+  var hidden = document.getElementById('otpInput');
+  var boxWrap = document.getElementById('otpBoxes');
+  if (!hidden || !boxWrap) return;
+  var boxes = Array.prototype.slice.call(boxWrap.querySelectorAll('.otp-box'));
+
+  hidden.classList.add('otp-fallback-hidden');
+  hidden.removeAttribute('autofocus');
+  boxWrap.style.display = 'grid';
+  boxes[0].focus();
+
+  function sync() {
+    hidden.value = boxes.map(function(b) { return b.value.replace(/\D/g, ''); }).join('');
+  }
+
+  boxes.forEach(function(box, idx) {
+    box.addEventListener('input', function() {
+      var digits = box.value.replace(/\D/g, '');
+      if (digits.length > 1) {
+        digits.slice(0, 6).split('').forEach(function(d, j) {
+          if (boxes[j]) boxes[j].value = d;
+        });
+        sync();
+        var nextIdx = Math.min(digits.length, 5);
+        boxes[nextIdx].focus();
+        return;
+      }
+      box.value = digits;
+      sync();
+      if (digits && idx < boxes.length - 1) {
+        boxes[idx + 1].focus();
+      }
+    });
+
+    box.addEventListener('keydown', function(e) {
+      if (e.key === 'Backspace' && !box.value && idx > 0) {
+        boxes[idx - 1].value = '';
+        boxes[idx - 1].focus();
+        sync();
+      } else if (e.key === 'ArrowLeft' && idx > 0) {
+        boxes[idx - 1].focus();
+      } else if (e.key === 'ArrowRight' && idx < boxes.length - 1) {
+        boxes[idx + 1].focus();
+      }
+    });
+
+    box.addEventListener('paste', function(e) {
+      var text = (e.clipboardData || window.clipboardData).getData('text') || '';
+      var digits = text.replace(/\D/g, '').slice(0, 6);
+      if (digits.length > 0) {
+        e.preventDefault();
+        digits.split('').forEach(function(d, j) {
+          if (boxes[j]) boxes[j].value = d;
+        });
+        sync();
+        boxes[Math.min(digits.length, 5)].focus();
+      }
+    });
+  });
+})();
+</script>
+
 <?php require __DIR__ . '/../includes/footer.php'; ?>

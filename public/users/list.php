@@ -29,10 +29,10 @@ require __DIR__ . '/../../includes/header.php';
 <h1>User Management</h1>
 
 <div class="grid" style="margin: 20px 0;">
-  <div class="stat"><div class="label">Total Members</div>     <div class="value"><?= $stats['total_members'] ?></div></div>
-  <div class="stat"><div class="label">Pending Approval</div>  <div class="value"><?= $stats['pending_users'] ?></div></div>
-  <div class="stat"><div class="label">Active Users</div>      <div class="value"><?= $stats['active_users'] ?></div></div>
-  <div class="stat"><div class="label">Category Admins</div>   <div class="value"><?= $stats['category_admins'] ?></div></div>
+  <a class="stat" href="?role=member"><div class="label">Total Members</div><div class="value"><?= $stats['total_members'] ?></div></a>
+  <a class="stat stat-warning" href="?status=pending"><div class="label">Pending Approval</div><div class="value" style="color:var(--warning);"><?= $stats['pending_users'] ?></div></a>
+  <a class="stat stat-success" href="?status=active"><div class="label">Active Users</div><div class="value" style="color:var(--success);"><?= $stats['active_users'] ?></div></a>
+  <a class="stat" href="?role=category_admin"><div class="label">Category Admins</div><div class="value"><?= $stats['category_admins'] ?></div></a>
 </div>
 
 <div class="card">
@@ -57,17 +57,17 @@ require __DIR__ . '/../../includes/header.php';
     <?php endif; ?>
   </form>
 
-  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
+  <div class="filter-bar">
     <strong>Filter:</strong>
-    <a class="btn btn-ghost" href="?<?= $search !== '' ? 'q='.urlencode($search) : '' ?>">All</a>
-    <a class="btn btn-ghost" href="?status=pending<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Pending</a>
-    <a class="btn btn-ghost" href="?status=active<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Active</a>
-    <a class="btn btn-ghost" href="?status=rejected<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Rejected</a>
-    <a class="btn btn-ghost" href="?status=suspended<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Suspended</a>
+    <a class="btn <?= ($statusFilter === null && $roleFilter === null) ? 'btn-primary' : 'btn-ghost' ?>" href="?<?= $search !== '' ? 'q='.urlencode($search) : '' ?>">All</a>
+    <a class="btn <?= $statusFilter === 'pending' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=pending<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Pending</a>
+    <a class="btn <?= $statusFilter === 'active' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=active<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Active</a>
+    <a class="btn <?= $statusFilter === 'rejected' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=rejected<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Rejected</a>
+    <a class="btn <?= $statusFilter === 'suspended' ? 'btn-primary' : 'btn-ghost' ?>" href="?status=suspended<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Suspended</a>
     <span style="flex:1"></span>
-    <a class="btn btn-ghost" href="?role=member<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Members</a>
-    <a class="btn btn-ghost" href="?role=category_admin<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Category Admins</a>
-    <a class="btn btn-ghost" href="?role=super_admin<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Super Admins</a>
+    <a class="btn <?= $roleFilter === 'member' ? 'btn-primary' : 'btn-ghost' ?>" href="?role=member<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Members</a>
+    <a class="btn <?= $roleFilter === 'category_admin' ? 'btn-primary' : 'btn-ghost' ?>" href="?role=category_admin<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Category Admins</a>
+    <a class="btn <?= $roleFilter === 'super_admin' ? 'btn-primary' : 'btn-ghost' ?>" href="?role=super_admin<?= $search !== '' ? '&q='.urlencode($search) : '' ?>">Super Admins</a>
   </div>
 
   <?php if ($search !== ''): ?>
@@ -96,21 +96,30 @@ require __DIR__ . '/../../includes/header.php';
         <tbody>
         <?php foreach ($users as $u): ?>
           <tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:8px;"><?= e($u['full_name']) ?></td>
+            <td style="padding:8px; font-weight:500;"><?= e($u['full_name']) ?></td>
             <td style="padding:8px; color:var(--text-dim);"><?= e($u['email']) ?></td>
             <td style="padding:8px; color:var(--text-dim);"><?= e($u['phone'] ?? '—') ?></td>
-            <td style="padding:8px;"><span class="pill"><?= e($u['role']) ?></span></td>
             <td style="padding:8px;">
               <?php
-                $color = match($u['status']) {
-                    'active'    => 'var(--success)',
-                    'pending'   => 'var(--warning)',
-                    'rejected'  => 'var(--danger)',
-                    'suspended' => 'var(--danger)',
-                    default     => 'var(--text)',
+                $rLabel = match($u['role']) {
+                    'super_admin'    => 'Super Admin',
+                    'category_admin' => 'Category Admin',
+                    default          => 'Member',
                 };
               ?>
-              <span style="color:<?= $color ?>; font-weight:600;"><?= e($u['status']) ?></span>
+              <span class="pill"><?= e($rLabel) ?></span>
+            </td>
+            <td style="padding:8px;">
+              <?php
+                $sBadge = match($u['status']) {
+                    'active'    => 'badge-success',
+                    'pending'   => 'badge-warning',
+                    'rejected'  => 'badge-danger',
+                    'suspended' => 'badge-danger',
+                    default     => 'badge-neutral',
+                };
+              ?>
+              <span class="badge <?= $sBadge ?>"><?= e(ucfirst($u['status'])) ?></span>
             </td>
             <td style="padding:8px; color:var(--text-dim); font-size:12px;">
               <?= e(date('d M Y', strtotime($u['created_at']))) ?>
@@ -138,7 +147,7 @@ require __DIR__ . '/../../includes/header.php';
                       <input type="hidden" name="action" value="promote_category_admin">
                       <button class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
                               title="Promote this member to Category Admin">
-                        ⬆ Make CatagoryAdmin
+                        ↑ Make Category Admin
                       </button>
                     </form>
                   <?php elseif ($u['role'] === 'category_admin'): ?>

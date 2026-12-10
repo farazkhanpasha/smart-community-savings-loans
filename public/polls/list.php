@@ -25,10 +25,10 @@ require __DIR__ . '/../../includes/header.php';
       $isOpen = $p['is_active'] && (!$p['closes_at'] || strtotime($p['closes_at']) > time());
       $myVote = poll_user_vote((int)$p['id'], (int)$user['id']);
     ?>
-      <div class="card" style="margin:0;">
+      <div class="card card-interactive" style="margin:0;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
           <h3 style="margin:0;"><?= e($p['question']) ?></h3>
-          <span class="pill" style="background:<?= $isOpen ? 'rgba(34,197,94,.2); color:#86efac;' : 'rgba(148,163,184,.2); color:#94a3b8;' ?>;">
+          <span class="badge <?= $isOpen ? 'badge-success' : 'badge-neutral' ?>">
             <?= $isOpen ? 'Open' : 'Closed' ?>
           </span>
         </div>
@@ -46,23 +46,24 @@ require __DIR__ . '/../../includes/header.php';
         <?php if ($myVote !== null): ?>
           <p style="color:var(--success); font-size:12px; margin:4px 0;">✓ You voted</p>
         <?php endif; ?>
-        <a class="btn btn-primary" style="width:100%; text-align:center; margin-top:10px;"
-           href="view.php?id=<?= (int)$p['id'] ?>">
-          <?= $myVote !== null ? 'View results' : 'Vote now' ?>
-        </a>
+        <div style="margin-top:auto; padding-top:10px;">
+          <a class="btn btn-primary btn-block"
+             href="view.php?id=<?= (int)$p['id'] ?>">
+            <?= $myVote !== null ? 'View results' : 'Vote now' ?>
+          </a>
 
-                <?php if ($user['role'] === 'super_admin'): ?>
-          <div style="display:flex; gap:6px; margin-top:8px;">
-            <a class="btn btn-ghost" style="flex:1; text-align:center; padding:5px 10px; font-size:13px;"
-               href="edit.php?id=<?= (int)$p['id'] ?>">Edit</a>
-            <form method="post" action="delete.php" style="flex:1;"
-                  onsubmit="return confirm('Delete this poll permanently?');">
-              <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
-              <button class="btn btn-danger" style="width:100%; padding:5px 10px; font-size:13px;"
-                      type="submit">Delete</button>
-            </form>
-          </div>
-        <?php endif; ?>
+          <?php if ($user['role'] === 'super_admin'): ?>
+            <div style="display:flex; gap:6px; margin-top:8px;">
+              <a class="btn btn-ghost btn-sm" style="flex:1;"
+                 href="edit.php?id=<?= (int)$p['id'] ?>">Edit</a>
+              <form method="post" action="delete.php" style="flex:1;"
+                    onsubmit="return confirm('Delete this poll permanently?');">
+                <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
+                <button class="btn btn-danger btn-sm btn-block" type="submit">Delete</button>
+              </form>
+            </div>
+          <?php endif; ?>
+        </div>
       </div>
     <?php endforeach; ?>
   </div>
