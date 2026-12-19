@@ -97,6 +97,36 @@ function contribution_verify(int $id, int $adminId, string $decision, ?string $n
 {
     if (!in_array($decision, ['verified', 'rejected'], true)) return false;
 
+    // Repeat the authorization policy here so alternate callers cannot bypass the page checks.
+    $actorStmt = db()->prepare('SELECT role, status FROM users WHERE id = ? LIMIT 1');
+    $actorStmt->execute([$adminId]);
+    $actor = $actorStmt->fetch();
+    $contribution = contribution_find($id);
+    if (!$actor || $actor['status'] !== 'active' || !$contribution) return false;
+
+    $isOwn = (int)$contribution['member_id'] === $adminId;
+    if ($actor['role'] === 'category_admin') {
+        if ($isOwn || (int)($contribution['project_admin_id'] ?? 0) !== $adminId
+            || ($contribution['project_admin_role'] ?? '') !== 'category_admin'
+            || ($contribution['project_admin_status'] ?? '') !== 'active') {
+            return false;
+        }
+    } elseif ($actor['role'] === 'super_admin') {
+        if ($isOwn) {
+            $hasActiveOtherProjectAdmin = project_has_active_category_admin($contribution)
+                && (int)$contribution['project_admin_id'] !== $adminId;
+            $proofRel = ltrim(str_replace('\\', '/', (string)($contribution['proof_image'] ?? '')), '/');
+            $proofExists = $proofRel !== ''
+                && !str_contains($proofRel, '..')
+                && is_file(UPLOAD_PATH . str_replace('/', DIRECTORY_SEPARATOR, $proofRel));
+            if (has_other_active_super_admin($adminId) || $hasActiveOtherProjectAdmin || !$proofExists) {
+                return false;
+            }
+        }
+    } else {
+        return false;
+    }
+
     $stmt = db()->prepare(
         'UPDATE contributions
          SET status = ?, verified_by = ?, verified_at = NOW(), rejection_note = ?

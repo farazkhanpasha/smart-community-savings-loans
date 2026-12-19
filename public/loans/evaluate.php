@@ -113,8 +113,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ok = loan_evaluate($id, (int)$user['id'], 'approved', (float)$old['interest_percent']);
             if ($ok) {
                 audit('loan.approve', 'loan', $id, [
-                    'interest' => $old['interest_percent'],
-                    'guarantor_override' => (!$allAccepted || $anyRejected) ? 1 : 0,
+                    'interest'               => (float)$old['interest_percent'],
+                    'previous_status'        => $loan['status'],
+                    'guarantor_override'     => (!$allAccepted || $anyRejected) ? 1 : 0,
+                    'any_rejected_guarantor' => $anyRejected ? 1 : 0,
                 ]);
                 notify(
                     (int)$loan['member_id'],

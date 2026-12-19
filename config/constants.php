@@ -26,9 +26,24 @@ define('UPLOAD_PATH',     BASE_PATH . 'uploads' . DIRECTORY_SEPARATOR);
 define('BASE_URL', rtrim((string)(getenv('APP_BASE_URL') ?: 'http://localhost/smart-community/'), '/') . '/');
 define('UPLOAD_URL',      BASE_URL . 'uploads/'); // Legacy; private files must use public/file.php
 define('ASSETS_URL',      BASE_URL . 'assets/');
-define('APP_ENV', strtolower((string)(getenv('APP_ENV') ?: 'development')));
+$rawAppEnv = getenv('APP_ENV');
+$appEnv = strtolower(trim((string)$rawAppEnv));
+if ($rawAppEnv === false || $appEnv === '' || !in_array($appEnv, ['development', 'production'], true)) {
+    error_log('APP_ENV must be explicitly set to development or production.');
+    http_response_code(500);
+    die('Application configuration error.');
+}
+define('APP_ENV', $appEnv);
 define('MAIL_MODE', strtolower((string)(getenv('MAIL_MODE') ?: (APP_ENV === 'development' ? 'log' : 'smtp'))));
 define('APP_DEBUG', APP_ENV === 'development' && filter_var(getenv('APP_DEBUG') ?: '0', FILTER_VALIDATE_BOOLEAN));
+
+// Shared headers are sent before page output, including redirects and private file responses.
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    header("Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self'");
+    header('X-Frame-Options: DENY');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+}
 
 // ---------- Upload rules ----------
 define('MAX_UPLOAD_SIZE', 5 * 1024 * 1024); // 5 MB

@@ -58,7 +58,7 @@ function activity_feed(int $limit = 30): array
     $stmt = $pdo->prepare(
         "SELECT id, amount, disbursed_at AS created_at
          FROM loans
-         WHERE status IN ('repaying','completed') AND disbursed_at IS NOT NULL
+         WHERE status IN ('disbursed','repaying','completed','defaulted') AND disbursed_at IS NOT NULL
          ORDER BY disbursed_at DESC
          LIMIT $limit"
     );

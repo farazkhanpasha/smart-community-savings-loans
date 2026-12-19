@@ -1,11 +1,60 @@
 <?php
-// Executes the project's real repository functions against a real MariaDB database.
+// Executes the project's real repository functions against the dedicated local test database.
+$testDb = trim((string)(getenv('TEST_DB') ?: ''));
+if ($testDb === '') {
+    fwrite(STDERR, "Refusing to run: set TEST_DB=smart_community_test explicitly.\n");
+    exit(1);
+}
+if (!preg_match('/^[A-Za-z0-9_]+$/', $testDb)) {
+    fwrite(STDERR, "Refusing to run: invalid TEST_DB name '$testDb'.\n");
+    exit(1);
+}
+if (strtolower($testDb) !== 'smart_community_test') {
+    fwrite(STDERR, "Refusing to run: the financial suite is restricted to TEST_DB=smart_community_test.\n");
+    exit(1);
+}
+$dbHost = strtolower(trim((string)(getenv('DB_HOST') ?: '127.0.0.1')));
+if (!in_array($dbHost, ['127.0.0.1', 'localhost', '::1'], true)) {
+    fwrite(STDERR, "Refusing to run: financial tests require a local DB_HOST, got '$dbHost'.\n");
+    exit(1);
+}
+
 putenv('APP_ENV=development');
-if(!getenv('DB_USER')) putenv('DB_USER=sc');
-$root=getenv('SC_ROOT') ?: dirname(__DIR__);
+putenv("DB_NAME=$testDb");
+putenv("DB_HOST=$dbHost");
+$_ENV['DB_NAME'] = $testDb;
+$_SERVER['DB_NAME'] = $testDb;
+$_ENV['DB_HOST'] = $dbHost;
+$_SERVER['DB_HOST'] = $dbHost;
+if (!getenv('DB_USER')) putenv('DB_USER=sc');
+
+$root = getenv('SC_ROOT') ?: dirname(__DIR__);
 require_once "$root/config/db.php";
 foreach (['projects','allocations','loans','contributions','expenses'] as $r) require_once "$root/includes/{$r}_repo.php";
-$pdo=db();
+$pdo = db();
+$activeDb = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
+if (strtolower($activeDb) !== strtolower($testDb) || !str_ends_with(strtolower($activeDb), '_test')) {
+    fwrite(STDERR, "Refusing to run: connected database '$activeDb' does not match safe test DB '$testDb'.\n");
+    exit(1);
+}
+
+$confirmReset = in_array('--yes', $argv ?? [], true) || in_array('--confirm-reset', $argv ?? [], true);
+$existingUsers = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+if ($existingUsers > 0) {
+    if (!$confirmReset) {
+        fwrite(STDERR, "Refusing to run: test database '$activeDb' is not empty ($existingUsers users). Re-run with --yes (or --confirm-reset) to truncate test tables.\n");
+        exit(2);
+    }
+    $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    foreach ($tables as $tbl) {
+        if (preg_match('/^[A-Za-z0-9_]+$/', (string)$tbl)) {
+            $pdo->exec("TRUNCATE TABLE `$tbl`");
+        }
+    }
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+}
+
 $R=[]; 
 function rec($id,$name,$expected,$actual,$ok){ global $R; $R[]=compact('id','name','expected','actual','ok'); printf("%-8s %-4s %s | exp=%s act=%s\n",$id,$ok?'PASS':'FAIL',$name,$expected,$actual);}
 function eq($a,$b){return abs((float)$a-(float)$b)<0.005;}
@@ -33,6 +82,9 @@ $pc=contribution_create(['member_id'=>$m1,'project_id'=>$p1,'amount'=>60000,'met
 contribution_verify($pc,$ca,'verified');
 $f=project_financials($p1);
 rec('FIN-06','Project contribution (60,000) raises project balance only','project=60000, central=100000',"project={$f['available']}, central={$central()}",eq($f['available'],60000)&&eq($central(),100000));
+$ownProjectContribution=contribution_create(['member_id'=>$ca,'project_id'=>$p1,'amount'=>50,'method'=>'cash','reference_no'=>null,'proof_image'=>'x.png','note'=>null]);
+$ownVerify=contribution_verify($ownProjectContribution,$ca,'verified');
+rec('FIN-06A','Repository refuses a Category Admin verifying their own contribution','false',var_export($ownVerify,true),$ownVerify===false);
 
 // ---- Step 3: allocation
 $al=allocation_create($p1,40000,'seed',$sa); $f=project_financials($p1);
@@ -43,11 +95,15 @@ $x=tryit(fn()=>allocation_create($p1,-5,'neg',$sa));
 rec('FIN-09','Negative allocation amount is rejected','exception',$x['ok']?'accepted':$x['msg'],!$x['ok']);
 
 // ---- Step 4: loan lifecycle
-$loan=loan_create(['member_id'=>$m1,'amount'=>25000,'reason'=>'shop','document_path'=>null]); loan_add_guarantor($loan,$m2);
+$loan=loan_create(['member_id'=>$m1,'amount'=>25000,'reason'=>'small shop stock','document_path'=>null,'guarantor_ids'=>[$m2]]);
 $st=fn($id)=>$pdo->query("SELECT status FROM loans WHERE id=$id")->fetchColumn();
 rec('LN-01','New loan starts as guarantor_pending','guarantor_pending',$st($loan),$st($loan)==='guarantor_pending');
-$ok=loan_evaluate($loan,$sa,'approved',10);
-rec('LN-02','Approval before guarantor acceptance is refused','false / guarantor_pending',var_export($ok,true).' / '.$st($loan),$ok===false&&$st($loan)==='guarantor_pending');
+$duplicateLoan = tryit(fn()=>loan_create(['member_id'=>$m1,'amount'=>1000,'reason'=>'duplicate active loan','document_path'=>null,'guarantor_ids'=>[$m2]]));
+rec('LN-01A','Backend refuses a second loan while the member has an active application','exception',$duplicateLoan['ok']?'accepted':$duplicateLoan['msg'],!$duplicateLoan['ok']);
+$loanOv=loan_create(['member_id'=>$m2,'amount'=>1500,'reason'=>'override test','document_path'=>null,'guarantor_ids'=>[$m1]]);
+$okOv=loan_evaluate($loanOv,$sa,'approved',5);
+rec('LN-02','Super Admin override approval from guarantor_pending is allowed','true / approved',var_export($okOv,true).' / '.$st($loanOv),$okOv===true&&$st($loanOv)==='approved');
+$pdo->prepare('DELETE FROM loans WHERE id = ?')->execute([$loanOv]);
 $gid=(int)$pdo->query("SELECT id FROM loan_guarantors WHERE loan_id=$loan")->fetchColumn();
 $ok=loan_guarantor_respond($gid,$m1,'accepted');
 rec('LN-03','A user who is not the named guarantor cannot respond','false',var_export($ok,true),$ok===false);
@@ -59,24 +115,25 @@ $ok=loan_evaluate($loan,$sa,'approved',10); $l=loan_find($loan);
 rec('LN-06','Approval at 10% sets total_payable = 27,500','approved; 27500',$st($loan).'; '.$l['total_payable'],$ok&&eq($l['total_payable'],27500));
 rec('LN-07','Approval alone does not change central balance','60000',$central(),eq($central(),60000));
 $ok=loan_evaluate($loan,$sa,'disbursed',10);
-rec('LN-08','Disbursement: status repaying, central falls by 25,000','repaying; central=35000',$st($loan).'; central='.$central(),$ok&&$st($loan)==='repaying'&&eq($central(),35000));
+rec('LN-08','Disbursement enters disbursed state and reduces central funds','disbursed; central=35000',$st($loan).'; central='.$central(),$ok&&$st($loan)==='disbursed'&&eq($central(),35000));
 $ok=loan_evaluate($loan,$sa,'disbursed',10);
 rec('LN-09','Second disbursement of the same loan is refused (deducted once)','false; central=35000',var_export($ok,true).'; central='.$central(),$ok===false&&eq($central(),35000));
 // insufficient funds disbursement
-$loan2=loan_create(['member_id'=>$m2,'amount'=>90000,'reason'=>'big','document_path'=>null]); loan_add_guarantor($loan2,$m1);
+$loan2=loan_create(['member_id'=>$m2,'amount'=>90000,'reason'=>'large business loan','document_path'=>null,'guarantor_ids'=>[$m1]]);
 $g2=(int)$pdo->query("SELECT id FROM loan_guarantors WHERE loan_id=$loan2")->fetchColumn(); loan_guarantor_respond($g2,$m1,'accepted'); loan_evaluate($loan2,$sa,'approved',0);
 $ok=loan_evaluate($loan2,$sa,'disbursed',0);
 rec('LN-10','Disbursing 90,000 with only 35,000 available is refused','false; status approved',var_export($ok,true).'; '.$st($loan2),$ok===false&&$st($loan2)==='approved'&&eq($central(),35000));
 loan_evaluate($loan2,$sa,'rejected',0,'test'); 
 rec('LN-11','Approved loan can still be rejected by Super Admin','rejected',$st($loan2),$st($loan2)==='rejected');
 // guarantor reject path
-$loan3=loan_create(['member_id'=>$ca,'amount'=>1000,'reason'=>'x','document_path'=>null]); loan_add_guarantor($loan3,$m2);
+$loan3=loan_create(['member_id'=>$ca,'amount'=>1000,'reason'=>'guarantor reject test','document_path'=>null,'guarantor_ids'=>[$m2]]);
 $g3=(int)$pdo->query("SELECT id FROM loan_guarantors WHERE loan_id=$loan3")->fetchColumn(); loan_guarantor_respond($g3,$m2,'rejected');
 rec('LN-12','A rejecting guarantor keeps the loan out of under_review','guarantor_pending',$st($loan3),$st($loan3)==='guarantor_pending');
 rec('LN-13','Member with an open loan is flagged as having an active loan','true',var_export(member_has_active_loan($m1),true),member_has_active_loan($m1)===true);
 
 // ---- Step 5: repayments
 $rp=loan_create_repayment($loan,$m1,20000,'bank','RP1','p.png');
+rec('LN-08A','First repayment moves a disbursed loan to repaying','repaying',$st($loan),$st($loan)==='repaying');
 rec('REP-01','Pending repayment (20,000) does not change central balance','35000',$central(),eq($central(),35000));
 $x=tryit(fn()=>loan_create_repayment($loan,$m1,8000,'bank','RP2','p.png'));
 rec('REP-02','Repayment exceeding remaining payable (incl. pending) is rejected','exception',$x['ok']?'accepted':$x['msg'],!$x['ok']);
@@ -129,6 +186,10 @@ $in=(float)$pdo->query("SELECT (SELECT COALESCE(SUM(amount),0) FROM contribution
 $out=(float)$pdo->query("SELECT (SELECT COALESCE(SUM(amount),0) FROM expenses WHERE status='verified') + (SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ('repaying','completed','defaulted'))")->fetchColumn();
 $cash=$in-$out; $tc=total_community_money();
 rec('REC-01','Independent reconciliation: all verified inflow - outflow = central cash (project cash is 0)','132500',$cash,eq($cash,132500)&&eq($central(),$cash));
+// Exercise historical disbursement statistics after default without changing prior reconciliation checks.
+$pdo->prepare('UPDATE loans SET status = "defaulted", disbursed_at = NOW() WHERE id = ?')->execute([$loan3]);
+$stats = loans_stats();
+rec('LN-14','Historical disbursement statistics include defaulted loans','26000',$stats['total_disbursed'],eq($stats['total_disbursed'],26000));
 // audit rows of rejected operations
 $cnt=$pdo->query("SELECT COUNT(*) FROM allocations")->fetchColumn();
 rec('REC-02','Rejected allocations created no ledger rows (allocations: 40,000 and settlement return only)','2',$cnt,(int)$cnt===2);

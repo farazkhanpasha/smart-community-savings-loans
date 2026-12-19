@@ -76,9 +76,9 @@ function central_fund_position(): array
     // Money OUT
     $totalAllocated = allocations_total();
     
-    // FIX: Include 'completed' and 'defaulted' so the fund doesn't overstate when a loan is paid off
+    // A disbursed principal remains out of the fund through repayment, completion, or default.
     $totalOutLoans  = (float)$pdo->query(
-        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ("repaying", "completed", "defaulted")'
+        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ("disbursed", "repaying", "completed", "defaulted")'
     )->fetchColumn();
 
     // Available = IN − OUT

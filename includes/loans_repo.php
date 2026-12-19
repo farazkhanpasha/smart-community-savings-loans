@@ -2,7 +2,22 @@
 require_once __DIR__ . '/../config/db.php';
 
 /**
+ * Active (open/unpaid) loan statuses that block a member from opening another loan.
+ * Must stay consistent between loan_create() and member_has_active_loan().
+ */
+const LOAN_ACTIVE_STATUSES = [
+    'pending',
+    'guarantor_pending',
+    'under_review',
+    'approved',
+    'disbursed',
+    'repaying',
+];
+
+/**
  * Create a loan application.
+ * Enforces the active-loan restriction atomically inside the transaction by
+ * locking the applicant's users row before checking existing active loans.
  * Returns the new loan ID.
  */
 function loan_create(array $data): int
@@ -46,6 +61,29 @@ function loan_create(array $data): int
     }
 
     try {
+        // Lock the applicant row first so concurrent applications for the same member serialize.
+        $uStmt = $pdo->prepare('SELECT id, status, role FROM users WHERE id = ? FOR UPDATE');
+        $uStmt->execute([$memberId]);
+        $applicant = $uStmt->fetch();
+        if (!$applicant || $applicant['status'] !== 'active') {
+            throw new InvalidArgumentException('Applicant account is invalid or inactive.');
+        }
+        if (!in_array($applicant['role'], ['member', 'category_admin'], true)) {
+            throw new InvalidArgumentException('This account role is not eligible to apply for a loan.');
+        }
+
+        // Locking read against the latest committed state avoids REPEATABLE READ snapshot staleness.
+        $statusPlace = implode(',', array_fill(0, count(LOAN_ACTIVE_STATUSES), '?'));
+        $aStmt = $pdo->prepare(
+            "SELECT id FROM loans
+             WHERE member_id = ? AND status IN ($statusPlace)
+             LIMIT 1 FOR UPDATE"
+        );
+        $aStmt->execute(array_merge([$memberId], LOAN_ACTIVE_STATUSES));
+        if ($aStmt->fetchColumn() !== false) {
+            throw new RuntimeException('You already have an active loan. Repay it before applying for a new one.');
+        }
+
         // Validate that each guarantor exists, is active, and is an eligible member/category_admin
         $place = implode(',', array_fill(0, count($guarantorIds), '?'));
         $vStmt = $pdo->prepare(
@@ -456,7 +494,7 @@ function loan_evaluate(int $loanId, int $adminId, string $decision,
         // Disbursement is a separate lifecycle event from approval:
         // preserve the original approved_by, approved_at, interest_percent, and total_payable.
         $stmt = $pdo->prepare(
-            'UPDATE loans SET status = "repaying", disbursed_at = NOW()
+            'UPDATE loans SET status = "disbursed", disbursed_at = NOW()
              WHERE id = ? AND status = "approved" AND disbursed_at IS NULL'
         );
         $stmt->execute([$loanId]);
@@ -639,13 +677,13 @@ function loan_with_balance(int $loanId): ?array
 /** Rule: member cannot apply if they have an active (unpaid) loan. */
 function member_has_active_loan(int $memberId): bool
 {
+    $statusPlace = implode(',', array_fill(0, count(LOAN_ACTIVE_STATUSES), '?'));
     $stmt = db()->prepare(
-        'SELECT COUNT(*) FROM loans
+        "SELECT COUNT(*) FROM loans
          WHERE member_id = ?
-           AND status IN ("pending","guarantor_pending","under_review",
-                          "approved","disbursed","repaying")'
+           AND status IN ($statusPlace)"
     );
-    $stmt->execute([$memberId]);
+    $stmt->execute(array_merge([$memberId], LOAN_ACTIVE_STATUSES));
     return (int)$stmt->fetchColumn() > 0;
 }
 
@@ -661,7 +699,8 @@ function loans_stats(): array
             'SELECT COUNT(*) FROM loans WHERE status IN ("approved","disbursed","repaying")'
         )->fetchColumn(),
         'total_disbursed'=> (float)$pdo->query(
-            'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ("repaying","completed")'
+            'SELECT COALESCE(SUM(amount),0) FROM loans
+             WHERE status IN ("disbursed","repaying","completed","defaulted")'
         )->fetchColumn(),
         'total_repaid'   => (float)$pdo->query(
             'SELECT COALESCE(SUM(amount),0) FROM loan_repayments WHERE status = "verified"'
@@ -689,7 +728,7 @@ function loans_outstanding_principal(): float
 {
     $stmt = db()->prepare(
         'SELECT COALESCE(SUM(amount),0) FROM loans
-         WHERE status = "repaying"'
+         WHERE status IN ("disbursed", "repaying")'
     );
     $stmt->execute();
     return (float)$stmt->fetchColumn();

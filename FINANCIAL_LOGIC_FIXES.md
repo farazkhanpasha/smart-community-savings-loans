@@ -23,7 +23,7 @@ Use a test database and small amounts. Back up the database first. For each test
 1. **Surplus cap:** Create a project with target 50,000, verified project contributions 100,000, verified expenses 60,000. Available balance should be 40,000 and transferable surplus must not exceed 40,000.
 2. **Allocations:** With central available funds 1,000, allocate 700 successfully; a further allocation of 400 must fail. Allocation to a completed/cancelled project must fail.
 3. **Settlement:** Settle a project with 40,000 available; the returned total must be exactly 40,000 and project status becomes completed. A second settlement attempt must fail. A project with a negative calculated balance must not be settled.
-4. **Loan state:** A loan in `under_review` can be approved; a loan not in `approved` cannot be disbursed; a loan already disbursed/completed cannot be approved or disbursed again.
+4. **Loan state:** A loan in `under_review` can be approved; a loan not in `approved` cannot be disbursed; disbursement persists `disbursed`, first repayment moves it to `repaying`, and a fully repaid loan becomes `completed`. A loan already disbursed/completed cannot be approved or disbursed again.
 5. **Central-fund check:** If central funds are 1,000, a 900 loan can be disbursed; another 200 loan must not be disbursed unless additional central funds arrive. Test allocations and disbursements in two browser sessions if possible.
 6. **Repayment cap:** For a loan with 1,000 remaining, a verified repayment of 700 followed by a pending repayment of 400 must reject the second verification. A valid final repayment should mark the loan completed.
 7. **History:** Confirm rejected operations do not create a financial ledger row or change a loan/repayment status.

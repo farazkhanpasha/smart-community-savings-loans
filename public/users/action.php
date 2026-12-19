@@ -89,12 +89,12 @@ switch ($action) {
             $id,
             'Your role has changed',
             'You have been moved back to a regular Member. ' .
-            'If you were managing a project, it has been reassigned.',
+            'Your project assignment records have not been changed. A Super Admin can review and reassign any projects you managed.',
             BASE_URL . 'public/dashboard.php'
         );
         flash('success',
             "{$target['full_name']} has been demoted back to Member. " .
-            "If they were managing a project, you should reassign it."
+            "Their project assignment records were not changed and may need review."
         );
         break;
 

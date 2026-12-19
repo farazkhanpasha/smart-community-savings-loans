@@ -36,9 +36,21 @@ https://github.com/user-attachments/assets/cd8d61d2-d266-4e12-b49e-7caffd484da9
 ## Contribution verification rules
 
 - The assigned Category Admin can verify pending contributions for their assigned projects, but cannot verify their own contribution.
-- The Super Admin can verify general-fund contributions and the assigned Category Admin's own contribution to that project. Ordinary members' project contributions remain the assigned Category Admin's responsibility.
-- Nobody can verify their own contribution.
+- The Super Admin can verify general-fund contributions, contributions to projects without an active Category Admin, and the assigned Category Admin's own contribution.
+- The Super Admin may also override-verify any ordinary member's project contribution; override actions are recorded in `audit_log` with `admin_override = 1`.
+- Self-verification is blocked whenever another eligible admin exists (or proof is missing). As a sole active Super Admin with a valid uploaded proof file on disk, self-verification is permitted and recorded in `audit_log` with `self_verified = 1`.
 - Registration, complaint, loan application, and a Category Admin's own project contribution create in-app notifications for Super Admin accounts.
+
+## Loan approval override rule
+
+- Loans normally progress from `guarantor_pending` to `under_review` once guarantors respond.
+- Super Admin may explicitly override and approve a loan while still in `guarantor_pending`; this is recorded in `audit_log` with `guarantor_override = 1` and `previous_status = 'guarantor_pending'`.
+- After approval, disbursement persists `disbursed`; the first repayment moves the loan to `repaying`, followed by `completed` when fully repaid. Defaulted loans remain part of historical disbursement totals.
+
+## Role demotion and response headers
+
+- Demoting a Category Admin changes the account role only. Existing project assignment records are left for Super Admin review; the notification does not claim that projects were reassigned.
+- Shared response headers use a CSP that permits existing inline page scripts/styles, Chart.js from jsDelivr, and Google Fonts. The inline allowances reflect the current PHP-rendered pages and should be tightened if those assets are moved to separate files.
 
 ## Fresh installation
 
@@ -47,6 +59,7 @@ https://github.com/user-attachments/assets/cd8d61d2-d266-4e12-b49e-7caffd484da9
 3. Import `database/schema.sql` into that empty database. The schema no longer drops tables or existing data.
 4. Copy the project folder to `C:\xampp\htdocs\smart-community\`.
 5. Check `config/db.php` and `config/constants.php` if your database credentials or folder name differ from the defaults.
+   Set `APP_ENV=development` explicitly for a local XAMPP installation. Deployments must set `APP_ENV=production`; a missing or invalid value stops the application with a configuration error.
 6. Create the first Super Admin from PowerShell. Set the three environment variables for this terminal session (use your own values):
 
    ```powershell

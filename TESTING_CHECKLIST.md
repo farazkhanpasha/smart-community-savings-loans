@@ -12,12 +12,12 @@ Use a development database only. Sign in as the appropriate test accounts and ch
 3. Sign in as Category Admin A and submit a contribution to their own assigned project.
    - Expected: the Category Admin cannot verify their own contribution and it is not listed as actionable for them.
    - Expected: Super Admin receives a notification and sees the pending contribution.
-4. Sign in as Super Admin and attempt to verify an ordinary member's project contribution by submitting a crafted POST (or testing the page after temporarily making it visible in a test environment).
-   - Expected: the server rejects it; only the assigned Category Admin may verify that project contribution.
+4. Sign in as Super Admin and verify an ordinary member's project contribution (administrative override).
+   - Expected: verification succeeds and `audit_log.meta` records `admin_override = 1`.
 5. Submit a General/Central Fund contribution.
-   - Expected: Super Admin receives a notification and can verify it, unless the logged-in Super Admin is the contributor.
+   - Expected: Super Admin receives a notification and can verify it. If another active Super Admin exists (or proof is missing), the contributor cannot self-verify; a sole active Super Admin with valid uploaded proof can self-verify with `self_verified = 1` logged in `audit_log.meta`.
 6. Submit a contribution as Super Admin to a project assigned to Category Admin A.
-   - Expected: Category Admin A can verify it; the Super Admin cannot verify their own contribution.
+   - Expected: Category Admin A can verify it; the Super Admin cannot verify their own contribution while Category Admin A is active.
 
 ## Administrative notifications
 
@@ -48,7 +48,7 @@ Use a development database only. Sign in as the appropriate test accounts and ch
 | Member project contribution notifies assigned Category Admin only | Pass |
 | Category Admin can verify/reject ordinary member contribution | Pass |
 | Category Admin cannot verify own contribution; Super Admin is notified | Pass |
-| Super Admin crafted verification attempt is rejected by server | Pass |
+| Super Admin override verification of ordinary member project contribution is allowed and audited (`admin_override = 1`) | Pending re-run on `smart_community_test` |
 | General/Central Fund contribution can be verified by Super Admin | Pass |
 | Super Admin contribution is verified by Category Admin, not self | Pass |
 | New registration notifies Super Admin and welcomes user | Pass |

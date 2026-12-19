@@ -283,9 +283,9 @@ function total_community_money(): array
         'SELECT COALESCE(SUM(amount),0) FROM loan_repayments WHERE status = "verified"'
     )->fetchColumn();
     
-    // FIX: Include completed loans here too
+    // Disbursed principal remains part of historical community outflow through completion/default.
     $loansOut        = (float)$pdo->query(
-        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ("repaying", "completed", "defaulted")'
+        'SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ("disbursed", "repaying", "completed", "defaulted")'
     )->fetchColumn();
     
     $allocatedToProj = allocations_total();

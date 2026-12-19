@@ -1,7 +1,48 @@
 import requests, re, subprocess, json, time, os, sys
 B='http://127.0.0.1:8099/'
 ROOT=os.environ.get('SC_ROOT') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEST_DB=os.environ.get('TEST_DB', '').strip()
+DBH=os.environ.get('DB_HOST','127.0.0.1')
+DBPORT=os.environ.get('DB_PORT','3306')
 DBU=os.environ.get('DB_USER','sc'); DBP=os.environ.get('DB_PASS','')
+TEST_ADMIN_USER=os.environ.get('TEST_ADMIN_DB_USER','')
+TEST_ADMIN_PASS=os.environ.get('TEST_ADMIN_DB_PASS','')
+
+# This runner drops its target database. Require a deliberately configured local test DB;
+# do not infer the target from the application's DB_NAME setting.
+if not TEST_DB:
+    raise SystemExit("Refusing to run: set TEST_DB=smart_community_test explicitly.")
+if not re.fullmatch(r'[A-Za-z0-9_]+', TEST_DB):
+    raise SystemExit(f"Refusing to run: invalid TEST_DB name '{TEST_DB}'. Use letters, digits, and underscores only.")
+if TEST_DB.lower() != 'smart_community_test':
+    raise SystemExit("Refusing to run: the destructive HTTP suite is restricted to TEST_DB=smart_community_test.")
+if DBH.lower() not in ('127.0.0.1', 'localhost', '::1'):
+    raise SystemExit(f"Refusing to run: destructive HTTP tests require a local DB_HOST, got '{DBH}'.")
+
+CONFIRM_RESET = ('--yes' in sys.argv) or ('--confirm-reset' in sys.argv)
+if not CONFIRM_RESET:
+    print(f"WARNING: This runner will DROP and RECREATE the test database '{TEST_DB}' and import database/schema.sql.")
+    print(f"Target database verified safe ('{TEST_DB}'). Re-run with --yes (or --confirm-reset) to continue.")
+    raise SystemExit(2)
+
+def mariadb_env(use_admin=False):
+    e = dict(os.environ)
+    pwd = TEST_ADMIN_PASS if use_admin else DBP
+    if pwd:
+        e['MYSQL_PWD'] = pwd
+    return e
+
+def mariadb_args(db_name=None, batch=False, use_admin=False):
+    cmd = ['mariadb']
+    if batch:
+        cmd.append('-N')
+    user = TEST_ADMIN_USER if use_admin else (DBU if os.environ.get('DB_USER') else '')
+    if user:
+        cmd.extend(['-h', DBH, '-P', str(DBPORT), '-u', user])
+    if db_name:
+        cmd.append(db_name)
+    return cmd
+
 R=[]
 def rec(i,name,exp,act,ok):
     R.append(dict(id=i,name=name,expected=exp,actual=act,ok=bool(ok))); print(f"{i:7} {'PASS' if ok else 'FAIL'} {name} | exp={exp} act={act}")
@@ -13,26 +54,50 @@ def csrf(s,p='public/dashboard.php'):
     r=s.get(B+p,allow_redirects=True); m=re.search(r'name="csrf_token" value="([^"]+)"',r.text)
     if m: return m.group(1)
     m=re.search(r'csrf[^>]*content="([^"]+)"',r.text); return m.group(1) if m else ''
-def sql(q): return subprocess.run(['mariadb','-N','smart_community','-e',q],capture_output=True,text=True).stdout.strip()
+def sql(q):
+    res=subprocess.run(mariadb_args(db_name=TEST_DB,batch=True)+['-e',q],capture_output=True,text=True,env=mariadb_env())
+    return res.stdout.strip()
 def loc(r): return r.headers.get('Location','')
 def login(email,pw='Password123'):
     s=sess(); r=post(s,'public/login.php',{'email':email,'password':pw}); return s,r
 
-# fresh DB
-subprocess.run("mariadb -e \"DROP DATABASE IF EXISTS smart_community; CREATE DATABASE smart_community CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\" && mariadb smart_community < %s/database/schema.sql"%ROOT,shell=True,check=True)
-env=dict(os.environ,SC_ADMIN_NAME='Test Super',SC_ADMIN_EMAIL='sa@test.local',SC_ADMIN_PASSWORD='Password123!Long',APP_ENV='development',DB_USER=DBU,DB_PASS=DBP)
+# Repeat explicit target checks immediately before destructive SQL; do not rely on assert,
+# which can be disabled by Python optimization flags.
+if TEST_DB.lower() != 'smart_community_test' or DBH.lower() not in ('127.0.0.1', 'localhost', '::1'):
+    raise SystemExit('Refusing to run: unsafe database target immediately before reset.')
+drop_sql = f"DROP DATABASE IF EXISTS `{TEST_DB}`; CREATE DATABASE `{TEST_DB}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+subprocess.run(mariadb_args(use_admin=bool(TEST_ADMIN_USER))+['-e', drop_sql], check=True, env=mariadb_env(use_admin=bool(TEST_ADMIN_USER)))
+with open(os.path.join(ROOT, 'database', 'schema.sql'), 'rb') as schema_fh:
+    subprocess.run(mariadb_args(db_name=TEST_DB, use_admin=bool(TEST_ADMIN_USER)), stdin=schema_fh, check=True, env=mariadb_env(use_admin=bool(TEST_ADMIN_USER)))
+
+env=dict(os.environ,SC_ADMIN_NAME='Test Super',SC_ADMIN_EMAIL='sa@test.local',SC_ADMIN_PASSWORD='Password123!Long',APP_ENV='development',DB_HOST=DBH,DB_PORT=str(DBPORT),DB_NAME=TEST_DB,DB_USER=DBU,DB_PASS=DBP)
 rs=subprocess.run(['php','database/seed.php'],cwd=ROOT,env=env,capture_output=True,text=True)
 print('seed:',rs.stdout.strip()[:120],rs.stderr.strip()[:120])
-for f in ['storage/mail_dev.log','storage/auth_rate_limits.json']:
-    try: os.remove(f'{ROOT}/{f}')
-    except: pass
-srv=subprocess.Popen(['php','-S','127.0.0.1:8099','-t',ROOT],env=dict(os.environ,APP_ENV='development',DB_USER=DBU,DB_PASS=DBP,APP_BASE_URL=B,MAIL_MODE='log'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+# Preserve any existing local dev storage files while tests run.
+_saved_files = {}
+for rel in ['storage/mail_dev.log','storage/auth_rate_limits.json']:
+    fp = os.path.join(ROOT, rel)
+    if os.path.isfile(fp):
+        with open(fp, 'rb') as fh:
+            _saved_files[rel] = fh.read()
+        os.remove(fp)
+
+_test_proof_path = os.path.join(ROOT, 'uploads', 'contributions', 'test_proof.png')
+_saved_test_proof = None
+if os.path.isfile(_test_proof_path):
+    with open(_test_proof_path, 'rb') as fh:
+        _saved_test_proof = fh.read()
+
+srv=subprocess.Popen(['php','-S','127.0.0.1:8099','-t',ROOT],env=dict(os.environ,APP_ENV='development',DB_HOST=DBH,DB_PORT=str(DBPORT),DB_NAME=TEST_DB,DB_USER=DBU,DB_PASS=DBP,APP_BASE_URL=B,MAIL_MODE='log'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 time.sleep(1.5)
 try:
     # ---- unauthenticated access
     s=sess()
     for i,p in enumerate(['public/dashboard.php','public/loans/manage.php','public/users/list.php','public/allocations/add.php'],1):
         r=get(s,p); rec(f'AC-0{i}',f'Unauthenticated request to {p}','302 redirect to login',f'{r.status_code} -> {loc(r)}',r.status_code==302 and 'login.php' in loc(r))
+    hdr=get(sess(),'public/login.php').headers
+    rec('SEC-01','Application responses include shared security headers','CSP, frame, nosniff, referrer policy',str({k:hdr.get(k) for k in ['Content-Security-Policy','X-Frame-Options','X-Content-Type-Options','Referrer-Policy']}),all(hdr.get(k) for k in ['Content-Security-Policy','X-Frame-Options','X-Content-Type-Options','Referrer-Policy']))
     # ---- registration validation
     s=sess()
     cases=[('REG-01','Missing required fields',dict(full_name='',email='',password='',password_confirm=''),'required'),
@@ -104,14 +169,16 @@ try:
     sql(f"insert into projects(title,target_amount,status,category_admin_id,created_by) values('P1',1000,'open',{caid},{sa_id})")
     pid=sql("select id from projects limit 1")
     sql(f"insert into contributions(member_id,project_id,amount,proof_image) values({caid},{pid},500,'x.png')")   # CA own
-    sql(f"insert into contributions(member_id,project_id,amount,proof_image) values({uid},{pid},700,'x.png')")    # ordinary member
+    sql(f"insert into contributions(member_id,project_id,amount,proof_image) values({uid},{pid},700,'x.png')")    # ordinary member (CA verifies)
+    sql(f"insert into contributions(member_id,project_id,amount,proof_image) values({uid},{pid},800,'x.png')")    # ordinary member (SA override)
     sql(f"insert into contributions(member_id,project_id,amount,proof_image) values({uid},NULL,300,'x.png')")     # general fund
-    cA=sql(f"select id from contributions where member_id={caid}"); cM=sql(f"select id from contributions where member_id={uid} and project_id is not null"); cG=sql(f"select id from contributions where project_id is null")
+    cA=sql(f"select id from contributions where member_id={caid}"); cM=sql(f"select id from contributions where member_id={uid} and project_id is not null and amount=700"); cMOv=sql(f"select id from contributions where member_id={uid} and project_id is not null and amount=800"); cG=sql(f"select id from contributions where project_id is null")
     stat=lambda i: sql(f"select status from contributions where id={i}")
     r=post(sc,'public/contributions/verify.php',{'id':cA,'decision':'verified','csrf_token':csrf(sc,'public/contributions/verify.php')})
     rec('VER-01','Category Admin cannot verify their own contribution','still pending',stat(cA),stat(cA)=='pending')
-    r=post(sa,'public/contributions/verify.php',{'id':cM,'decision':'verified','csrf_token':csrf(sa,'public/contributions/verify.php')})
-    rec('VER-02','Super Admin cannot verify an ordinary member\'s project contribution','still pending',stat(cM),stat(cM)=='pending')
+    r=post(sa,'public/contributions/verify.php',{'id':cMOv,'decision':'verified','csrf_token':csrf(sa,'public/contributions/verify.php')})
+    ov_meta=sql(f"select meta from audit_log where action='contribution.verified' and entity_type='contribution' and entity_id={cMOv} order by id desc limit 1")
+    rec('VER-02','Super Admin can override-verify an ordinary member\'s project contribution (audited)','verified with admin_override=1',f"{stat(cMOv)}; meta={ov_meta}",stat(cMOv)=='verified' and '"admin_override":1' in ov_meta)
     r=post(sc,'public/contributions/verify.php',{'id':cG,'decision':'verified','csrf_token':csrf(sc,'public/contributions/verify.php')})
     rec('VER-03','Category Admin cannot verify a general-fund contribution','still pending',stat(cG),stat(cG)=='pending')
     r=post(sc,'public/contributions/verify.php',{'id':cM,'decision':'verified','csrf_token':csrf(sc,'public/contributions/verify.php')})
@@ -146,6 +213,13 @@ try:
     opt2=sql(f"select id from poll_options where poll_id={pollid} order by id desc limit 1")
     r=post(sc,f'public/polls/view.php?id={pollid}',{'option_id':opt2,'csrf_token':csrf(sc,f'public/polls/view.php?id={pollid}')})
     rec('POL-04','Voting on a closed poll is refused','still 1 vote',sql("select count(*) from poll_votes"),sql("select count(*) from poll_votes")=='1')
+    sql(f"update polls set is_active=1 where id={pollid}")
+    sql(f"insert into polls(question,created_by) values('Separate integrity poll',{sa_id})")
+    poll2=sql("select max(id) from polls")
+    sql(f"insert into poll_options(poll_id,option_text) values({poll2},'Other option')")
+    other_opt=sql(f"select id from poll_options where poll_id={poll2}")
+    r=post(sc,f'public/polls/view.php?id={pollid}',{'option_id':other_opt,'csrf_token':csrf(sc,f'public/polls/view.php?id={pollid}')})
+    rec('POL-05','Vote cannot use an option belonging to a different poll','still 1 vote',sql("select count(*) from poll_votes"),sql("select count(*) from poll_votes")=='1')
     r=post(sm,'public/complaints/new.php',{'subject':'Receipt delay','message':'My contribution is pending for days.','category':'general','csrf_token':csrf(sm,'public/complaints/new.php')})
     rec('CMP-01','Member submits a complaint','status=open; admin notified',f'{sql("select status from complaints")}; admin notices={sql("select count(*) from notifications where title=\'New complaint submitted\'")}',sql("select status from complaints")=='open' and int(sql("select count(*) from notifications where title='New complaint submitted'"))>=1)
     r=get(sm,'public/complaints/manage.php'); rec('CMP-02','Member cannot open the complaint management page','403',r.status_code,r.status_code==403)
@@ -183,7 +257,32 @@ try:
     for k in range(5): login('ca@test.local','bad'+str(k))
     s5,r=login('ca@test.local')
     rec('AUTH-08','Account is temporarily locked after repeated failed logins (5 attempts)','correct password refused with "Too many login attempts"',f'{"Too many" in r.text}','Too many' in r.text)
+    # Role demotion preserves the assignment record and tells the user what actually happened.
+    r=post(sa,'public/users/action.php',{'id':caid,'action':'demote_member','csrf_token':csrf(sa)})
+    demotion_notice=sql(f"select body from notifications where user_id={caid} and title='Your role has changed' order by id desc limit 1")
+    assigned_admin=sql(f"select category_admin_id from projects where id={pid}")
+    rec('USR-02','Demotion does not claim project reassignment; assignment remains for admin review',f'body explains unchanged assignment; project admin id={caid}',f'{demotion_notice}; project admin id={assigned_admin}',r.status_code==302 and assigned_admin==caid and 'have not been changed' in demotion_notice and 'reassign' in demotion_notice.lower())
 finally:
     srv.terminate()
-p=sum(r['ok'] for r in R); print(f"\nTOTAL {len(R)} PASSED {p}")
+    try:
+        srv.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        srv.kill()
+    if os.path.isfile(_test_proof_path):
+        try: os.remove(_test_proof_path)
+        except OSError: pass
+    if _saved_test_proof is not None:
+        try:
+            with open(_test_proof_path, 'wb') as fh:
+                fh.write(_saved_test_proof)
+        except OSError: pass
+    for rel in ['storage/mail_dev.log','storage/auth_rate_limits.json']:
+        fp = os.path.join(ROOT, rel)
+        if rel in _saved_files:
+            with open(fp, 'wb') as fh:
+                fh.write(_saved_files[rel])
+        elif os.path.isfile(fp):
+            try: os.remove(fp)
+            except OSError: pass
+p=sum(r['ok'] for r in R); print(f"\nTEST_DB={TEST_DB} TOTAL {len(R)} PASSED {p}")
 json.dump(R,open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'http_results.json'),'w'),indent=1)
