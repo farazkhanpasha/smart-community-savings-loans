@@ -266,6 +266,13 @@
   "ok": true
  },
  {
+  "id": "USR-01",
+  "name": "Project-specific unassignment preserves role and other assignments",
+  "expected": "role=category_admin; P1 assigned; P2 NULL; audit and notice recorded",
+  "actual": "role=category_admin; P1=4; P2=NULL; audit=1; notice=1",
+  "ok": true
+ },
+ {
   "id": "VER-01",
   "name": "Category Admin cannot verify their own contribution",
   "expected": "still pending",
@@ -308,6 +315,55 @@
   "ok": true
  },
  {
+  "id": "EXP-PUB-01",
+  "name": "Public project details show verified and pending expenses with their statuses",
+  "expected": "both titles and statuses visible",
+  "actual": "verified=True; pending=True",
+  "ok": true
+ },
+ {
+  "id": "EXP-PUB-02",
+  "name": "Rejected expense, proof paths, and private descriptions are omitted",
+  "expected": "all sensitive markers absent",
+  "actual": "rejected=False; proof=False; private=False",
+  "ok": true
+ },
+ {
+  "id": "EXP-PUB-03",
+  "name": "Pending expenses do not affect verified expense total or project balance",
+  "expected": "expense total Rs. 100.00; available Rs. 1,900.00",
+  "actual": "expense_total=True; available=True",
+  "ok": true
+ },
+ {
+  "id": "EXP-PUB-ACL-1",
+  "name": "Visitor cannot open administrative expense route public/expenses/verify.php",
+  "expected": "302 login redirect",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php",
+  "ok": true
+ },
+ {
+  "id": "EXP-PUB-ACL-2",
+  "name": "Visitor cannot open administrative expense route public/expenses/manage.php",
+  "expected": "302 login redirect",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php",
+  "ok": true
+ },
+ {
+  "id": "EXP-PUB-ACL-3",
+  "name": "Visitor cannot open administrative expense route public/expenses/add.php",
+  "expected": "302 login redirect",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php",
+  "ok": true
+ },
+ {
+  "id": "EXP-PUB-ACL-4",
+  "name": "Visitor cannot submit an expense verification operation",
+  "expected": "redirect to login; expense remains pending",
+  "actual": "302 -> http://127.0.0.1:8099/public/login.php; status=pending",
+  "ok": true
+ },
+ {
   "id": "NOT-01",
   "name": "Registration generated notifications (welcome + admin alert)",
   "expected": ">= 2 rows",
@@ -318,7 +374,7 @@
   "id": "AUD-01",
   "name": "Admin actions are written to the audit log",
   "expected": "user.approve and contribution verifications present",
-  "actual": "contribution.verified,user.approve",
+  "actual": "contribution.verified,project.admin_unassign,user.approve",
   "ok": true
  },
  {
@@ -480,6 +536,20 @@
   "name": "Demotion rolls back role when project unassignment fails",
   "expected": "role=category_admin; project remains assigned; no audit/notice",
   "actual": "role=category_admin; project admin=5; audit=0; notice=0",
+  "ok": true
+ },
+ {
+  "id": "USR-04",
+  "name": "Project unassignment rolls back when its audit insert fails",
+  "expected": "project remains assigned",
+  "actual": "project admin=5",
+  "ok": true
+ },
+ {
+  "id": "USR-05",
+  "name": "Global demotion rolls back when its audit insert fails",
+  "expected": "role=category_admin; project remains assigned",
+  "actual": "role=category_admin; project admin=5",
   "ok": true
  },
  {

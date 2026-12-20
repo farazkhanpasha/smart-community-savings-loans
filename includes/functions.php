@@ -432,6 +432,11 @@ function csrf_token(): string {
  */
 function verify_csrf(): void {
     start_session();
+    if (!current_user()) {
+        flash('error', 'Please log in first.');
+        redirect(BASE_URL . 'public/login.php');
+    }
+
     $token    = $_POST['csrf_token'] ?? '';
     $expected = $_SESSION['csrf_token'] ?? '';
 

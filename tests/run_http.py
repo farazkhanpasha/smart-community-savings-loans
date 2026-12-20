@@ -57,6 +57,8 @@ def csrf(s,p='public/dashboard.php'):
 def sql(q):
     res=subprocess.run(mariadb_args(db_name=TEST_DB,batch=True)+['-e',q],capture_output=True,text=True,env=mariadb_env())
     return res.stdout.strip()
+def sql_script(script):
+    subprocess.run(mariadb_args(db_name=TEST_DB),input=script,text=True,check=True,env=mariadb_env())
 def loc(r): return r.headers.get('Location','')
 def login(email,pw='Password123'):
     s=sess(); r=post(s,'public/login.php',{'email':email,'password':pw}); return s,r
@@ -291,7 +293,7 @@ try:
     sa_id=sql("select id from users where email='sa@test.local'")
     sql(f"insert into projects(title,target_amount,status,category_admin_id,created_by) values('Rollback project',100,'open',{rollback_caid},{sa_id})")
     rollback_pid=sql("select id from projects where title='Rollback project'")
-    subprocess.run(mariadb_args(db_name=TEST_DB,batch=True)+['-e', "CREATE TRIGGER test_fail_project_unassign BEFORE UPDATE ON projects FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced rollback test failure'"], check=True, env=mariadb_env())
+    sql_script("CREATE TRIGGER test_fail_project_unassign BEFORE UPDATE ON projects FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced rollback test failure';")
     try:
         rollback_response=post(sa,'public/users/action.php',{'id':rollback_caid,'action':'demote_member','csrf_token':csrf(sa)})
     finally:
@@ -303,7 +305,16 @@ try:
     rec('USR-03','Demotion rolls back role when project unassignment fails','role=category_admin; project remains assigned; no audit/notice',f'role={rollback_role}; project admin={rollback_assignment}; audit={rollback_audit}; notice={rollback_notice}',rollback_response.status_code==302 and rollback_role=='category_admin' and rollback_assignment==rollback_caid and rollback_audit=='0' and rollback_notice=='0')
 
     # An audit insert failure must also roll back the corresponding demotion.
-    subprocess.run(mariadb_args(db_name=TEST_DB,batch=True)+['-e', "CREATE TRIGGER test_fail_demote_audit BEFORE INSERT ON audit_log FOR EACH ROW BEGIN IF NEW.action IN ('user.demote','project.admin_unassign') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced audit failure'; END IF; END"], check=True, env=mariadb_env())
+    sql_script("""DROP TRIGGER IF EXISTS test_fail_demote_audit;
+DELIMITER //
+CREATE TRIGGER test_fail_demote_audit BEFORE INSERT ON audit_log FOR EACH ROW
+BEGIN
+  IF NEW.action IN ('user.demote','project.admin_unassign') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced audit failure';
+  END IF;
+END//
+DELIMITER ;
+""")
     try:
         audit_unassign_response=post(sa,'public/users/action.php',{'id':rollback_caid,'project_id':rollback_pid,'action':'unassign_project','csrf_token':csrf(sa)})
         audit_unassign_assignment=sql(f"select category_admin_id from projects where id={rollback_pid}")
