@@ -106,10 +106,12 @@ rec('FIN-06','Project contribution (60,000) raises project balance only','projec
 $ownProjectContribution=contribution_create(['member_id'=>$ca,'project_id'=>$p1,'amount'=>50,'method'=>'cash','reference_no'=>null,'proof_image'=>'x.png','note'=>null]);
 $ownVerify=contribution_verify($ownProjectContribution,$ca,'verified');
 rec('FIN-06A','Repository refuses a Category Admin verifying their own contribution','false',var_export($ownVerify,true),$ownVerify===false);
+$ownVerifyBySuperAdmin=contribution_verify($ownProjectContribution,$sa,'verified');
+rec('FIN-06B','Super Admin can verify the Category Admin contribution','true',var_export($ownVerifyBySuperAdmin,true),$ownVerifyBySuperAdmin===true);
 
 // ---- Step 3: allocation
 $al=allocation_create($p1,40000,'seed',$sa); $f=project_financials($p1);
-rec('FIN-07','Allocation of 40,000: central falls, project rises','central=60000, project=100000',"central={$central()}, project={$f['available']}",eq($central(),60000)&&eq($f['available'],100000));
+rec('FIN-07','Allocation of 40,000: central falls, project rises','central=60000, project=100050',"central={$central()}, project={$f['available']}",eq($central(),60000)&&eq($f['available'],100050));
 $x=tryit(fn()=>allocation_create($p1,70000,'too much',$sa));
 rec('FIN-08','Allocation above available central funds is rejected','exception; central=60000',($x['ok']?'accepted':$x['msg']).'; central='.$central(),!$x['ok']&&eq($central(),60000));
 $x=tryit(fn()=>allocation_create($p1,-5,'neg',$sa));
@@ -176,9 +178,9 @@ rec('REP-10','Member may apply again after the loan is completed','false',var_ex
 // ---- Step 6: expenses
 $e1=expense_create(['project_id'=>$p1,'submitted_by'=>$ca,'title'=>'Cement','expense_type'=>'material','amount'=>30000,'description'=>null,'proof_image'=>'r.png']);
 $f=project_financials($p1);
-rec('EXP-01','Pending expense does not reduce project balance','100000',$f['available'],eq($f['available'],100000));
+rec('EXP-01','Pending expense does not reduce project balance','100050',$f['available'],eq($f['available'],100050));
 expense_verify($e1,$sa,'verified'); $f=project_financials($p1);
-rec('EXP-02','Verified expense (30,000) reduces project balance; central unchanged','project=70000, central=62500',"project={$f['available']}, central={$central()}",eq($f['available'],70000)&&eq($central(),62500));
+rec('EXP-02','Verified expense (30,000) reduces project balance; central unchanged','project=70050, central=62500',"project={$f['available']}, central={$central()}",eq($f['available'],70050)&&eq($central(),62500));
 $e2=expense_create(['project_id'=>$p1,'submitted_by'=>$ca,'title'=>'Huge','expense_type'=>'other','amount'=>999999,'description'=>null,'proof_image'=>'r.png']);
 $x=tryit(fn()=>expense_verify($e2,$sa,'verified'));
 rec('EXP-03','Expense exceeding project available funds cannot be verified','exception',$x['ok']?'accepted':$x['msg'],!$x['ok']);
@@ -187,16 +189,16 @@ rec('EXP-04','Already-verified expense cannot be processed again','exception',$x
 
 // ---- Step 7: surplus
 $sp=project_surplus_position($p1);
-rec('SUR-01','Transferable surplus = min(raised-target=10,000, project cash 70,000)','10000',$sp['available'],eq($sp['available'],10000));
+rec('SUR-01','Transferable surplus = min(raised-target=10,000, project cash 70,000)','10050',$sp['available'],eq($sp['available'],10050));
 $x=tryit(fn()=>surplus_transfer($p1,15000,$sa,'too much'));
 rec('SUR-02','Surplus transfer above available surplus is rejected','exception',$x['ok']?'accepted':$x['msg'],!$x['ok']);
 surplus_transfer($p1,10000,$sa,'ok'); $f=project_financials($p1);
-rec('SUR-03','Surplus 10,000: central 72,500; project 60,000','central=72500, project=60000',"central={$central()}, project={$f['available']}",eq($central(),72500)&&eq($f['available'],60000));
+rec('SUR-03','Surplus 10,000: central 72,500; project 60,000','central=72500, project=60050',"central={$central()}, project={$f['available']}",eq($central(),72500)&&eq($f['available'],60050));
 
 // ---- Step 8: settlement
 $s=project_settle($p1,$sa,'close'); $f=project_financials($p1);
 $status=$pdo->query("SELECT status FROM projects WHERE id=$p1")->fetchColumn();
-rec('SET-01','Settlement returns remaining 60,000; project 0; completed','central=132500, project=0, completed',"central={$central()}, project={$f['available']}, $status",eq($central(),132500)&&eq($f['available'],0)&&$status==='completed');
+rec('SET-01','Settlement returns remaining 60,000; project 0; completed','central=132550, project=0, completed',"central={$central()}, project={$f['available']}, $status",eq($central(),132550)&&eq($f['available'],0)&&$status==='completed');
 $x=tryit(fn()=>project_settle($p1,$sa,'again'));
 rec('SET-02','A second settlement attempt is rejected','exception',$x['ok']?'accepted':$x['msg'],!$x['ok']);
 $x=tryit(fn()=>allocation_create($p1,100,'late',$sa));
@@ -206,7 +208,7 @@ rec('SET-03','Allocation to a completed project is rejected','exception',$x['ok'
 $in=(float)$pdo->query("SELECT (SELECT COALESCE(SUM(amount),0) FROM contributions WHERE status='verified') + (SELECT COALESCE(SUM(amount),0) FROM loan_repayments WHERE status='verified')")->fetchColumn();
 $out=(float)$pdo->query("SELECT (SELECT COALESCE(SUM(amount),0) FROM expenses WHERE status='verified') + (SELECT COALESCE(SUM(amount),0) FROM loans WHERE status IN ('repaying','completed','defaulted'))")->fetchColumn();
 $cash=$in-$out; $tc=total_community_money();
-rec('REC-01','Independent reconciliation: all verified inflow - outflow = central cash (project cash is 0)','132500',$cash,eq($cash,132500)&&eq($central(),$cash));
+rec('REC-01','Independent reconciliation: all verified inflow - outflow = central cash (project cash is 0)','132550',$cash,eq($cash,132550)&&eq($central(),$cash));
 // Exercise historical disbursement statistics after default without changing prior reconciliation checks.
 $pdo->prepare('UPDATE loans SET status = "defaulted", disbursed_at = NOW() WHERE id = ?')->execute([$loan3]);
 $stats = loans_stats();
@@ -214,6 +216,52 @@ rec('LN-14','Historical disbursement statistics include defaulted loans','26000'
 // audit rows of rejected operations
 $cnt=$pdo->query("SELECT COUNT(*) FROM allocations")->fetchColumn();
 rec('REC-02','Rejected allocations created no ledger rows (allocations: 40,000 and settlement return only)','2',$cnt,(int)$cnt===2);
+
+// ---- C1 regression: settlement must not strand pending contributions
+$pPending = projects_create([
+    'title' => 'Pending Contribution Test',
+    'description' => 'C1 regression test',
+    'target_amount' => 1000,
+    'category_admin_id' => $ca,
+    'created_by' => $sa,
+    'status' => 'open'
+]);
+
+$pendingContribution = contribution_create([
+    'member_id' => $m1,
+    'project_id' => $pPending,
+    'amount' => 500,
+    'method' => 'cash',
+    'reference_no' => null,
+    'proof_image' => 'x.png',
+    'note' => 'C1 regression'
+]);
+
+$x = tryit(fn() => project_settle($pPending, $sa, 'C1 pending check'));
+rec(
+    'C1-01',
+    'Settlement is blocked while project contributions are pending',
+    'exception',
+    $x['ok'] ? 'settlement accepted' : $x['msg'],
+    !$x['ok']
+);
+$x = tryit(fn() => contribution_create([
+    'member_id' => $m1,
+    'project_id' => $p1,
+    'amount' => 100,
+    'method' => 'cash',
+    'reference_no' => null,
+    'proof_image' => 'x.png',
+    'note' => 'Post-settlement regression'
+]));
+
+rec(
+    'C1-02',
+    'Contribution creation is rejected for a settled project',
+    'exception',
+    $x['ok'] ? 'accepted' : $x['msg'],
+    !$x['ok']
+);
 
 $bc=borrower_credibility($m1); $gc=guarantor_credibility($m2);
 rec('CRD-01','Borrower credibility reflects history (1 loan, 1 completed, 100% repaid ratio)','total=1, completed=1, ratio=1',"total={$bc['loans_total']}, completed={$bc['loans_completed']}, ratio={$bc['repaid_ratio']}",$bc['loans_total']==1&&$bc['loans_completed']==1&&eq($bc['repaid_ratio'],1));

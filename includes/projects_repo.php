@@ -241,6 +241,18 @@ function project_settle(int $projectId, int $adminId, string $note = ''): array
         if ($project['status'] === 'cancelled') {
             throw new RuntimeException('Cancelled projects cannot be settled.');
         }
+        // Pending contributions must be resolved before project settlement.
+        $pendingStmt = $pdo->prepare(
+            'SELECT COUNT(*) FROM contributions
+             WHERE project_id = ? AND status = "pending"'
+        );
+        $pendingStmt->execute([$projectId]);
+
+        if ((int)$pendingStmt->fetchColumn() > 0) {
+            throw new RuntimeException(
+                'Project cannot be settled while pending contributions remain. Verify or reject them first.'
+            );
+        }
 
         // Recalculate only after acquiring the lock; do not trust page-load totals.
         $fin = project_financials($projectId);

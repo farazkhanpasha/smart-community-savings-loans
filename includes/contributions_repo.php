@@ -79,64 +79,190 @@ function contribution_create(array $data): int
     if (!money_amount_is_valid($data['amount'] ?? null)) {
         throw new InvalidArgumentException('Contribution amount must be positive and use no more than two decimal places.');
     }
-    $stmt = db()->prepare(
-        'INSERT INTO contributions
-           (member_id, project_id, amount, method, reference_no, proof_image, note, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, "pending")'
-    );
-    $stmt->execute([
-        $data['member_id'],
-        $data['project_id'] ?: null,
-        $data['amount'],
-        $data['method'],
-        $data['reference_no'] ?: null,
-        $data['proof_image'],
-        $data['note'] ?: null,
-    ]);
-    return (int)db()->lastInsertId();
+
+    $pdo = db();
+    $projectId = !empty($data['project_id']) ? (int)$data['project_id'] : null;
+
+    $pdo->beginTransaction();
+
+    try {
+        // Project contributions must be synchronized with project settlement.
+        if ($projectId !== null) {
+            $projectStmt = $pdo->prepare(
+                'SELECT status FROM projects WHERE id = ? FOR UPDATE'
+            );
+            $projectStmt->execute([$projectId]);
+            $project = $projectStmt->fetch();
+
+            if (!$project) {
+                throw new RuntimeException('Project not found.');
+            }
+
+            if (!in_array($project['status'], ['open', 'ongoing'], true)) {
+                throw new RuntimeException('Contributions cannot be added to a project that is not open or ongoing.');
+            }
+        }
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO contributions
+               (member_id, project_id, amount, method, reference_no, proof_image, note, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, "pending")'
+        );
+
+        $stmt->execute([
+            $data['member_id'],
+            $projectId,
+            $data['amount'],
+            $data['method'],
+            $data['reference_no'] ?: null,
+            $data['proof_image'],
+            $data['note'] ?: null,
+        ]);
+
+        $contributionId = (int)$pdo->lastInsertId();
+
+        $pdo->commit();
+
+        return $contributionId;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
 }
 
 function contribution_verify(int $id, int $adminId, string $decision, ?string $note = null): bool
 {
-    if (!in_array($decision, ['verified', 'rejected'], true)) return false;
-
-    // Repeat the authorization policy here so alternate callers cannot bypass the page checks.
-    $actorStmt = db()->prepare('SELECT role, status FROM users WHERE id = ? LIMIT 1');
-    $actorStmt->execute([$adminId]);
-    $actor = $actorStmt->fetch();
-    $contribution = contribution_find($id);
-    if (!$actor || $actor['status'] !== 'active' || !$contribution) return false;
-
-    $isOwn = (int)$contribution['member_id'] === $adminId;
-    if ($actor['role'] === 'category_admin') {
-        if ($isOwn || (int)($contribution['project_admin_id'] ?? 0) !== $adminId
-            || ($contribution['project_admin_role'] ?? '') !== 'category_admin'
-            || ($contribution['project_admin_status'] ?? '') !== 'active') {
-            return false;
-        }
-    } elseif ($actor['role'] === 'super_admin') {
-        if ($isOwn) {
-            $hasActiveOtherProjectAdmin = project_has_active_category_admin($contribution)
-                && (int)$contribution['project_admin_id'] !== $adminId;
-            $proofRel = ltrim(str_replace('\\', '/', (string)($contribution['proof_image'] ?? '')), '/');
-            $proofExists = $proofRel !== ''
-                && !str_contains($proofRel, '..')
-                && is_file(UPLOAD_PATH . str_replace('/', DIRECTORY_SEPARATOR, $proofRel));
-            if (has_other_active_super_admin($adminId) || $hasActiveOtherProjectAdmin || !$proofExists) {
-                return false;
-            }
-        }
-    } else {
+    if (!in_array($decision, ['verified', 'rejected'], true)) {
         return false;
     }
 
-    $stmt = db()->prepare(
-        'UPDATE contributions
-         SET status = ?, verified_by = ?, verified_at = NOW(), rejection_note = ?
-         WHERE id = ? AND status = "pending"'
-    );
-    $stmt->execute([$decision, $adminId, $note, $id]);
-    return $stmt->rowCount() > 0;
+    $pdo = db();
+    $pdo->beginTransaction();
+
+    try {
+        // Find the project associated with this contribution.
+        $projectLookup = $pdo->prepare(
+            'SELECT project_id FROM contributions WHERE id = ?'
+        );
+        $projectLookup->execute([$id]);
+        $projectId = $projectLookup->fetchColumn();
+
+        if ($projectId === false) {
+            $pdo->rollBack();
+            return false;
+        }
+
+        // Lock the project before checking or changing the contribution.
+        if ($projectId !== null) {
+            $projectStmt = $pdo->prepare(
+                'SELECT status FROM projects WHERE id = ? FOR UPDATE'
+            );
+            $projectStmt->execute([(int)$projectId]);
+            $project = $projectStmt->fetch();
+
+            if (!$project || !in_array($project['status'], ['open', 'ongoing'], true)) {
+                $pdo->rollBack();
+                return false;
+            }
+        }
+
+        // Lock and re-read the contribution after acquiring the project lock.
+        $contributionStmt = $pdo->prepare(
+            'SELECT c.*, u.full_name AS member_name, u.role AS member_role,
+                    p.title AS project_title, p.category_admin_id AS project_admin_id,
+                    pa.full_name AS project_admin_name,
+                    pa.role AS project_admin_role,
+                    pa.status AS project_admin_status
+             FROM contributions c
+             JOIN users u ON u.id = c.member_id
+             LEFT JOIN projects p ON p.id = c.project_id
+             LEFT JOIN users pa ON pa.id = p.category_admin_id
+             WHERE c.id = ?
+             FOR UPDATE'
+        );
+        $contributionStmt->execute([$id]);
+        $contribution = $contributionStmt->fetch();
+
+        if (!$contribution || $contribution['status'] !== 'pending') {
+            $pdo->rollBack();
+            return false;
+        }
+
+        // Repeat the authorization policy so alternate callers cannot bypass it.
+        $actorStmt = $pdo->prepare(
+            'SELECT role, status FROM users WHERE id = ? LIMIT 1'
+        );
+        $actorStmt->execute([$adminId]);
+        $actor = $actorStmt->fetch();
+
+        if (!$actor || $actor['status'] !== 'active') {
+            $pdo->rollBack();
+            return false;
+        }
+
+        $isOwn = (int)$contribution['member_id'] === $adminId;
+
+        if ($actor['role'] === 'category_admin') {
+            if (
+                $isOwn ||
+                (int)($contribution['project_admin_id'] ?? 0) !== $adminId ||
+                ($contribution['project_admin_role'] ?? '') !== 'category_admin' ||
+                ($contribution['project_admin_status'] ?? '') !== 'active'
+            ) {
+                $pdo->rollBack();
+                return false;
+            }
+        } elseif ($actor['role'] === 'super_admin') {
+            if ($isOwn) {
+                $hasActiveOtherProjectAdmin = project_has_active_category_admin($contribution)
+                    && (int)$contribution['project_admin_id'] !== $adminId;
+
+                $proofRel = ltrim(
+                    str_replace('\\', '/', (string)($contribution['proof_image'] ?? '')),
+                    '/'
+                );
+
+                $proofExists = $proofRel !== ''
+                    && !str_contains($proofRel, '..')
+                    && is_file(UPLOAD_PATH . str_replace('/', DIRECTORY_SEPARATOR, $proofRel));
+
+                if (
+                    has_other_active_super_admin($adminId) ||
+                    $hasActiveOtherProjectAdmin ||
+                    !$proofExists
+                ) {
+                    $pdo->rollBack();
+                    return false;
+                }
+            }
+        } else {
+            $pdo->rollBack();
+            return false;
+        }
+
+        $stmt = $pdo->prepare(
+            'UPDATE contributions
+             SET status = ?, verified_by = ?, verified_at = NOW(), rejection_note = ?
+             WHERE id = ? AND status = "pending"'
+        );
+        $stmt->execute([$decision, $adminId, $note, $id]);
+
+        if ($stmt->rowCount() !== 1) {
+            $pdo->rollBack();
+            return false;
+        }
+
+        $pdo->commit();
+        return true;
+
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
 }
 
 function contributions_pending_count(?array $projectIds = null, ?int $userId = null): int

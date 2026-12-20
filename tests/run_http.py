@@ -132,6 +132,119 @@ try:
     sql("update users set otp_expires_at = NOW() - INTERVAL 1 MINUTE where email='ex@test.local'")
     post(s,'public/verify_otp.php',{'otp':otp2})
     rec('OTP-04','Expired OTP is rejected','email_verified=0',sql("select email_verified from users where email='ex@test.local'"),sql("select email_verified from users where email='ex@test.local'")=='0')
+
+    # ---- password reset lifecycle
+    sql("""
+        INSERT INTO users(full_name,email,password_hash,role,status,email_verified)
+        SELECT 'Reset Test','reset@test.local',password_hash,'member','active',1
+        FROM users WHERE email='m1@test.local'
+    """)
+    old_hash = sql(
+        "select password_hash from users where email='reset@test.local'"
+    )
+
+    reset_session = sess()
+    post(reset_session, 'public/forgot_password.php', {'email':'reset@test.local'})
+
+    reset_mail = open(f'{ROOT}/storage/mail_dev.log').read()
+    reset_links = re.findall(
+        r'(http://127\.0\.0\.1:8099/public/reset_password\.php\?token=[a-f0-9]{64})',
+        reset_mail
+    )
+    reset_url = reset_links[-1] if reset_links else ''
+    reset_token = reset_url.split('token=')[-1] if reset_url else ''
+
+    rec(
+        'PWD-01',
+        'Password reset request generates a reset link',
+        '64-character token delivered by email',
+        f'token length={len(reset_token)}',
+        len(reset_token) == 64
+    )
+
+    # Valid token must allow unauthenticated password reset.
+    r = post(reset_session, 'public/reset_password.php?token=' + reset_token, {
+        'password':'NewPassword123',
+        'password_confirm':'NewPassword123'
+    })
+
+    new_hash = sql("select password_hash from users where email='reset@test.local'")
+    reset_token_cleared = sql(
+        "select password_reset_token from users where email='reset@test.local'"
+    )
+
+    rec(
+        'PWD-02',
+        'Valid reset token changes password without login',
+        '302 redirect to login; new password hash stored; token cleared',
+        f'{r.status_code}; hash changed={new_hash != old_hash}; token={reset_token_cleared}',
+        r.status_code == 302
+        and new_hash.startswith('$2y$')
+        and new_hash != old_hash
+        and reset_token_cleared == 'NULL'
+    )
+
+    # Reusing the same token must fail.
+    r = post(reset_session, 'public/reset_password.php?token=' + reset_token, {
+        'password':'AnotherPassword123',
+        'password_confirm':'AnotherPassword123'
+    })
+
+    rec(
+        'PWD-03',
+        'A successfully used reset token cannot be reused',
+        'redirect to forgot-password page',
+        f'{r.status_code} -> {loc(r)}',
+        r.status_code == 302 and 'forgot_password.php' in loc(r)
+    )
+    # Invalid reset token must be rejected.
+    r = post(reset_session, 'public/reset_password.php?token=' + ('a' * 64), {
+        'password': 'AnotherPassword123',
+        'password_confirm': 'AnotherPassword123'
+    })
+
+    rec(
+        'PWD-04',
+        'Invalid password reset token is rejected',
+        '302 redirect to forgot-password page',
+        f'{r.status_code} -> {loc(r)}',
+        r.status_code == 302 and 'forgot_password.php' in loc(r)
+    )
+
+    # Expired reset token must be rejected.
+    post(reset_session, 'public/forgot_password.php', {'email': 'reset@test.local'})
+
+    reset_mail = open(f'{ROOT}/storage/mail_dev.log').read()
+    reset_links = re.findall(
+        r'(http://127\.0\.0\.1:8099/public/reset_password\.php\?token=[a-f0-9]{64})',
+        reset_mail
+    )
+    expired_token = reset_links[-1].split('token=')[-1]
+
+    sql("""
+        UPDATE users
+        SET password_reset_expires_at = NOW() - INTERVAL 1 MINUTE
+        WHERE email = 'reset@test.local'
+    """)
+
+    r = post(reset_session, 'public/reset_password.php?token=' + expired_token, {
+        'password': 'ExpiredPassword123',
+        'password_confirm': 'ExpiredPassword123'
+    })
+
+    expired_hash = sql(
+        "select password_hash from users where email='reset@test.local'"
+    )
+
+    rec(
+        'PWD-05',
+        'Expired password reset token is rejected',
+        '302 redirect to forgot-password page; password unchanged',
+        f'{r.status_code} -> {loc(r)}; password unchanged={expired_hash == new_hash}',
+        r.status_code == 302
+        and 'forgot_password.php' in loc(r)
+        and expired_hash == new_hash
+    )
     # ---- login before approval
     s2,r=login('m1@test.local')
     rec('AUTH-01','Verified but unapproved (pending) account cannot log in','no session; message mentions pending',f'{r.status_code}; pending shown={"pending" in r.text}',r.status_code==200 and 'pending' in r.text.lower() and get(s2,'public/dashboard.php').status_code==302)
