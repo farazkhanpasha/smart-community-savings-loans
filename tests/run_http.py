@@ -196,6 +196,24 @@ try:
     rec('VER-05','Super Admin verifies a general-fund contribution','verified',stat(cG),stat(cG)=='verified')
     r=post(sa,'public/contributions/verify.php',{'id':cA,'decision':'verified','csrf_token':csrf(sa,'public/contributions/verify.php')})
     rec('VER-06','Super Admin verifies the assigned Category Admin\'s own contribution','verified',stat(cA),stat(cA)=='verified')
+
+    # Public project transparency exposes status and amount but never proof paths or private descriptions.
+    sql(f"insert into expenses(project_id,submitted_by,title,expense_type,amount,description,proof_image,status) values({pid},{caid},'Verified expense check','material',100,'sensitive-description-marker','expenses/private-proof-marker.png','verified')")
+    sql(f"insert into expenses(project_id,submitted_by,title,expense_type,amount,description,proof_image,status) values({pid},{caid},'Pending expense check','transport',20,'pending-private-marker','expenses/pending-proof-marker.png','pending')")
+    sql(f"insert into expenses(project_id,submitted_by,title,expense_type,amount,description,proof_image,status) values({pid},{caid},'Rejected expense secret','other',40,'rejected-private-marker','expenses/rejected-proof-marker.png','rejected')")
+    public_page=get(sess(),f'public/projects/view.php?id={pid}')
+    rec('EXP-PUB-01','Public project details show verified and pending expenses with their statuses','both titles and statuses visible',f'verified={"Verified expense check" in public_page.text and "Verified</span>" in public_page.text}; pending={"Pending expense check" in public_page.text and "Pending</span>" in public_page.text}',public_page.status_code==200 and 'Verified expense check' in public_page.text and 'Pending expense check' in public_page.text and 'Verified</span>' in public_page.text and 'Pending</span>' in public_page.text)
+    rec('EXP-PUB-02','Rejected expense, proof paths, and private descriptions are omitted','all sensitive markers absent',f'rejected={"Rejected expense secret" in public_page.text}; proof={"proof-marker" in public_page.text}; private={"private-marker" in public_page.text}',public_page.status_code==200 and 'Rejected expense secret' not in public_page.text and 'proof-marker' not in public_page.text and 'private-marker' not in public_page.text)
+    rec('EXP-PUB-03','Pending expenses do not affect verified expense total or project balance','expense total Rs. 100.00; available Rs. 1,900.00',f'expense_total={"Rs. 100.00" in public_page.text}; available={"Rs. 1,900.00" in public_page.text}',public_page.status_code==200 and 'Rs. 100.00' in public_page.text and 'Rs. 1,900.00' in public_page.text)
+    visitor=sess()
+    for exp_route in ['public/expenses/verify.php','public/expenses/manage.php','public/expenses/add.php']:
+        blocked=get(visitor,exp_route)
+        rec('EXP-PUB-ACL-'+str(['public/expenses/verify.php','public/expenses/manage.php','public/expenses/add.php'].index(exp_route)+1),f'Visitor cannot open administrative expense route {exp_route}','302 login redirect',f'{blocked.status_code} -> {loc(blocked)}',blocked.status_code==302 and 'login.php' in loc(blocked))
+    pending_expense_id=sql(f"select id from expenses where project_id={pid} and title='Pending expense check'")
+    blocked_post=post(visitor,'public/expenses/verify.php',{'id':pending_expense_id,'decision':'verified'})
+    pending_expense_status=sql(f"select status from expenses where id={pending_expense_id}")
+    rec('EXP-PUB-ACL-4','Visitor cannot submit an expense verification operation','redirect to login; expense remains pending',f'{blocked_post.status_code} -> {loc(blocked_post)}; status={pending_expense_status}',blocked_post.status_code==302 and 'login.php' in loc(blocked_post) and pending_expense_status=='pending')
+
     # ---- notifications / audit
     rec('NOT-01','Registration generated notifications (welcome + admin alert)','>= 2 rows',sql("select count(*) from notifications where title in ('Welcome to the community!','New user registration')"),int(sql("select count(*) from notifications where title in ('Welcome to the community!','New user registration')"))>=2)
     rec('AUD-01','Admin actions are written to the audit log','user.approve and contribution verifications present',sql("select group_concat(distinct action) from audit_log"),int(sql("select count(*) from audit_log"))>=3)
@@ -283,6 +301,19 @@ try:
     rollback_audit=sql(f"select count(*) from audit_log where action='user.demote' and entity_type='user' and entity_id={rollback_caid}")
     rollback_notice=sql(f"select count(*) from notifications where user_id={rollback_caid} and title='Your role has changed'")
     rec('USR-03','Demotion rolls back role when project unassignment fails','role=category_admin; project remains assigned; no audit/notice',f'role={rollback_role}; project admin={rollback_assignment}; audit={rollback_audit}; notice={rollback_notice}',rollback_response.status_code==302 and rollback_role=='category_admin' and rollback_assignment==rollback_caid and rollback_audit=='0' and rollback_notice=='0')
+
+    # An audit insert failure must also roll back the corresponding demotion.
+    subprocess.run(mariadb_args(db_name=TEST_DB,batch=True)+['-e', "CREATE TRIGGER test_fail_demote_audit BEFORE INSERT ON audit_log FOR EACH ROW BEGIN IF NEW.action IN ('user.demote','project.admin_unassign') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced audit failure'; END IF; END"], check=True, env=mariadb_env())
+    try:
+        audit_unassign_response=post(sa,'public/users/action.php',{'id':rollback_caid,'project_id':rollback_pid,'action':'unassign_project','csrf_token':csrf(sa)})
+        audit_unassign_assignment=sql(f"select category_admin_id from projects where id={rollback_pid}")
+        audit_failure_response=post(sa,'public/users/action.php',{'id':rollback_caid,'action':'demote_member','csrf_token':csrf(sa)})
+    finally:
+        subprocess.run(mariadb_args(db_name=TEST_DB,batch=True)+['-e','DROP TRIGGER IF EXISTS test_fail_demote_audit'], check=True, env=mariadb_env())
+    audit_failure_role=sql(f"select role from users where id={rollback_caid}")
+    audit_failure_assignment=sql(f"select category_admin_id from projects where id={rollback_pid}")
+    rec('USR-04','Project unassignment rolls back when its audit insert fails','project remains assigned',f'project admin={audit_unassign_assignment}',audit_unassign_response.status_code==302 and audit_unassign_assignment==rollback_caid)
+    rec('USR-05','Global demotion rolls back when its audit insert fails','role=category_admin; project remains assigned',f'role={audit_failure_role}; project admin={audit_failure_assignment}',audit_failure_response.status_code==302 and audit_failure_role=='category_admin' and audit_failure_assignment==rollback_caid)
 
     # Role demotion atomically unassigns managed projects and tells the user what happened.
     r=post(sa,'public/users/action.php',{'id':caid,'action':'demote_member','csrf_token':csrf(sa)})

@@ -32,6 +32,9 @@ Thumbs.db
 .env.*
 !.env.example
 /vendor/
+/__pycache__/
+**/__pycache__/
+*.py[cod]
 /storage/*
 !/storage/.htaccess
 !/storage/.gitkeep

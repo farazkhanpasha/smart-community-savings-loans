@@ -43,7 +43,7 @@ switch ($action) {
             $stmt = $pdo->prepare('UPDATE projects SET category_admin_id = NULL WHERE id = ? AND category_admin_id = ?');
             $stmt->execute([$projectId, $id]);
             if ($stmt->rowCount() !== 1) throw new RuntimeException('Assignment changed before it could be removed.');
-            audit('project.admin_unassign', 'project', $projectId, ['user_id' => $id]);
+            audit_required('project.admin_unassign', 'project', $projectId, ['user_id' => $id]);
             require_once __DIR__ . '/../../includes/notifications_repo.php';
             notify($id, 'You have been unassigned from a project', 'You are no longer the Category Admin for "' . $project['title'] . '". Your role on other projects and your global account role are unchanged.', BASE_URL . 'public/projects/view.php?id=' . $projectId);
             $pdo->commit();
@@ -117,7 +117,7 @@ switch ($action) {
             $stmt->execute([$id]);
             $unassignedProjects = $stmt->rowCount();
 
-            audit('user.demote', 'user', $id, ['unassigned_projects' => $unassignedProjects]);
+            audit_required('user.demote', 'user', $id, ['unassigned_projects' => $unassignedProjects]);
             require_once __DIR__ . '/../../includes/notifications_repo.php';
             notify(
                 $id,
