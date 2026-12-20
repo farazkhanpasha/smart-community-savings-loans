@@ -31,6 +31,9 @@ function projects_find(int $id): ?array
 
 function projects_create(array $data): int
 {
+    if (!money_amount_is_valid($data['target_amount'] ?? null, true)) {
+        throw new InvalidArgumentException('Project target must be non-negative and use no more than two decimal places.');
+    }
     $stmt = db()->prepare(
         'INSERT INTO projects (title, description, target_amount, status, category_admin_id, created_by)
          VALUES (?, ?, ?, ?, ?, ?)'
@@ -48,6 +51,9 @@ function projects_create(array $data): int
 
 function projects_update(int $id, array $data): void
 {
+    if (!money_amount_is_valid($data['target_amount'] ?? null, true)) {
+        throw new InvalidArgumentException('Project target must be non-negative and use no more than two decimal places.');
+    }
     $stmt = db()->prepare(
         'UPDATE projects
          SET title = ?, description = ?, target_amount = ?,
@@ -184,8 +190,8 @@ function project_surplus_position(int $projectId): array
 
 function surplus_transfer(int $projectId, float $amount, int $userId, ?string $note = null): int
 {
-    if (!is_finite($amount) || $amount <= 0) {
-        throw new InvalidArgumentException('Surplus transfer amount must be positive.');
+    if (!money_amount_is_valid($amount)) {
+        throw new InvalidArgumentException('Surplus transfer amount must be positive and use no more than two decimal places.');
     }
 
     $pdo = db();
@@ -201,7 +207,7 @@ function surplus_transfer(int $projectId, float $amount, int $userId, ?string $n
         }
 
         $position = project_surplus_position($projectId);
-        if ($amount > $position['available'] + 0.001) {
+        if (round($amount, 2) > round((float)$position['available'], 2)) {
             throw new RuntimeException('Transfer exceeds the available project surplus.');
         }
 

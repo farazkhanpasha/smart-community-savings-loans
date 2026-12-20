@@ -3,6 +3,9 @@ require_once __DIR__ . '/../config/db.php';
 
 function expense_create(array $data): int
 {
+    if (!money_amount_is_valid($data['amount'] ?? null)) {
+        throw new InvalidArgumentException('Expense amount must be positive and use no more than two decimal places.');
+    }
     $stmt = db()->prepare(
         'INSERT INTO expenses
            (project_id, submitted_by, title, expense_type, amount, description, proof_image, status)
@@ -120,7 +123,7 @@ function expense_verify(int $id, int $adminId, string $decision, ?string $note =
         if ($decision === 'verified') {
             require_once __DIR__ . '/projects_repo.php';
             $financials = project_financials((int)$expense['project_id']);
-            if ((float)$expense['amount'] > (float)$financials['available'] + 0.001) {
+            if (round((float)$expense['amount'], 2) > round((float)$financials['available'], 2)) {
                 throw new RuntimeException(
                     'Cannot verify: expense amount (' . number_format((float)$expense['amount'], 2) .
                     ') exceeds project available funds (' . number_format((float)$financials['available'], 2) . ').'

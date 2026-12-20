@@ -76,6 +76,9 @@ function contribution_find(int $id): ?array
 
 function contribution_create(array $data): int
 {
+    if (!money_amount_is_valid($data['amount'] ?? null)) {
+        throw new InvalidArgumentException('Contribution amount must be positive and use no more than two decimal places.');
+    }
     $stmt = db()->prepare(
         'INSERT INTO contributions
            (member_id, project_id, amount, method, reference_no, proof_image, note, status)

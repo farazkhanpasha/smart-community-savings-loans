@@ -16,6 +16,25 @@ if (is_file($autoload)) {
 define('APP_NAME', 'Smart Community Savings & Micro-Loan System');
 define('APP_VERSION', '1.0.0');
 
+/** Validate a money value against the application's DECIMAL(12,2) storage scale. */
+function money_amount_is_valid(mixed $value, bool $allowZero = false): bool
+{
+    if (is_string($value)) {
+        $value = trim($value);
+        if (!preg_match('/^\d{1,10}(?:\.\d{1,2})?$/D', $value)) return false;
+        $amount = (float)$value;
+    } elseif (is_int($value) || is_float($value)) {
+        $amount = (float)$value;
+        if (!is_finite($amount) || abs($amount - round($amount, 2)) > 0.0000001) return false;
+    } else {
+        return false;
+    }
+
+    return is_finite($amount)
+        && $amount <= 9999999999.99
+        && ($allowZero ? $amount >= 0 : $amount > 0);
+}
+
 // ---------- Paths ----------
 // Filesystem paths (with trailing slash)
 define('BASE_PATH',       dirname(__DIR__) . DIRECTORY_SEPARATOR);

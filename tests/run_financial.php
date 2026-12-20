@@ -64,6 +64,27 @@ $sa=mk('Test Super','sa@test.local','super_admin'); $ca=mk('Test CatAdmin','ca@t
 $m1=mk('Test Member1','m1@test.local','member'); $m2=mk('Test Member2','m2@test.local','member');
 $central=fn()=>central_fund_position()['available'];
 
+// ---- Monetary scale validation at repository boundaries
+$invalidMoney = '10.001';
+$checks = [
+    ['MNY-01', 'Contribution rejects fractions smaller than one cent', fn()=>contribution_create(['member_id'=>$m1,'project_id'=>null,'amount'=>$invalidMoney,'method'=>'cash','proof_image'=>'x.png'])],
+    ['MNY-02', 'Expense rejects fractions smaller than one cent', fn()=>expense_create(['project_id'=>1,'submitted_by'=>$m1,'title'=>'precision','expense_type'=>'other','amount'=>$invalidMoney,'proof_image'=>'x.png'])],
+    ['MNY-03', 'Allocation rejects fractions smaller than one cent', fn()=>allocation_create(1,(float)$invalidMoney,null,$sa)],
+    ['MNY-04', 'Loan application rejects fractions smaller than one cent', fn()=>loan_create(['member_id'=>$m1,'amount'=>$invalidMoney,'reason'=>'precision validation test','guarantor_ids'=>[$m2]])],
+    ['MNY-05', 'Repayment rejects fractions smaller than one cent', fn()=>loan_create_repayment(1,$m1,(float)$invalidMoney,'cash',null,'x.png')],
+    ['MNY-06', 'Project target rejects fractions smaller than one cent', fn()=>projects_create(['title'=>'precision','target_amount'=>$invalidMoney,'category_admin_id'=>$ca,'created_by'=>$sa])],
+    ['MNY-07', 'Surplus transfer rejects fractions smaller than one cent', fn()=>surplus_transfer(1,(float)$invalidMoney,$sa)],
+    ['MNY-08', 'Loan interest rejects precision beyond two decimal places', fn()=>loan_evaluate(999999,$sa,'approved',10.001)],
+];
+foreach ($checks as [$id,$name,$call]) {
+    $x=tryit($call);
+    if ($id === 'MNY-08') {
+        rec($id,$name,'false',var_export($x['v'] ?? null,true),$x['ok'] && $x['v'] === false);
+    } else {
+        rec($id,$name,'exception',$x['ok']?'accepted':$x['msg'],!$x['ok']);
+    }
+}
+
 // ---- Step 1: contributions
 $c1=contribution_create(['member_id'=>$m1,'project_id'=>null,'amount'=>100000,'method'=>'bank','reference_no'=>'R1','proof_image'=>'x.png','note'=>null]);
 $c2=contribution_create(['member_id'=>$m2,'project_id'=>null,'amount'=>5000,'method'=>'cash','reference_no'=>'R2','proof_image'=>'x.png','note'=>null]);

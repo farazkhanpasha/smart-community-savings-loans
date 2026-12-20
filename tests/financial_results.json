@@ -1,5 +1,61 @@
 [
     {
+        "id": "MNY-01",
+        "name": "Contribution rejects fractions smaller than one cent",
+        "expected": "exception",
+        "actual": "Contribution amount must be positive and use no more than two decimal places.",
+        "ok": true
+    },
+    {
+        "id": "MNY-02",
+        "name": "Expense rejects fractions smaller than one cent",
+        "expected": "exception",
+        "actual": "Expense amount must be positive and use no more than two decimal places.",
+        "ok": true
+    },
+    {
+        "id": "MNY-03",
+        "name": "Allocation rejects fractions smaller than one cent",
+        "expected": "exception",
+        "actual": "Allocation amount must be positive and use no more than two decimal places.",
+        "ok": true
+    },
+    {
+        "id": "MNY-04",
+        "name": "Loan application rejects fractions smaller than one cent",
+        "expected": "exception",
+        "actual": "Loan amount must be positive and use no more than two decimal places.",
+        "ok": true
+    },
+    {
+        "id": "MNY-05",
+        "name": "Repayment rejects fractions smaller than one cent",
+        "expected": "exception",
+        "actual": "Repayment amount must be positive and use no more than two decimal places.",
+        "ok": true
+    },
+    {
+        "id": "MNY-06",
+        "name": "Project target rejects fractions smaller than one cent",
+        "expected": "exception",
+        "actual": "Project target must be non-negative and use no more than two decimal places.",
+        "ok": true
+    },
+    {
+        "id": "MNY-07",
+        "name": "Surplus transfer rejects fractions smaller than one cent",
+        "expected": "exception",
+        "actual": "Surplus transfer amount must be positive and use no more than two decimal places.",
+        "ok": true
+    },
+    {
+        "id": "MNY-08",
+        "name": "Loan interest rejects precision beyond two decimal places",
+        "expected": "false",
+        "actual": "false",
+        "ok": true
+    },
+    {
         "id": "FIN-01",
         "name": "Pending general contribution does not change central balance",
         "expected": "0",
@@ -42,6 +98,13 @@
         "ok": true
     },
     {
+        "id": "FIN-06A",
+        "name": "Repository refuses a Category Admin verifying their own contribution",
+        "expected": "false",
+        "actual": "false",
+        "ok": true
+    },
+    {
         "id": "FIN-07",
         "name": "Allocation of 40,000: central falls, project rises",
         "expected": "central=60000, project=100000",
@@ -59,7 +122,7 @@
         "id": "FIN-09",
         "name": "Negative allocation amount is rejected",
         "expected": "exception",
-        "actual": "Allocation amount must be positive.",
+        "actual": "Allocation amount must be positive and use no more than two decimal places.",
         "ok": true
     },
     {
@@ -70,10 +133,17 @@
         "ok": true
     },
     {
+        "id": "LN-01A",
+        "name": "Backend refuses a second loan while the member has an active application",
+        "expected": "exception",
+        "actual": "You already have an active loan. Repay it before applying for a new one.",
+        "ok": true
+    },
+    {
         "id": "LN-02",
-        "name": "Approval before guarantor acceptance is refused",
-        "expected": "false \/ guarantor_pending",
-        "actual": "false \/ guarantor_pending",
+        "name": "Super Admin override approval from guarantor_pending is allowed",
+        "expected": "true \/ approved",
+        "actual": "true \/ approved",
         "ok": true
     },
     {
@@ -113,9 +183,9 @@
     },
     {
         "id": "LN-08",
-        "name": "Disbursement: status repaying, central falls by 25,000",
-        "expected": "repaying; central=35000",
-        "actual": "repaying; central=35000",
+        "name": "Disbursement enters disbursed state and reduces central funds",
+        "expected": "disbursed; central=35000",
+        "actual": "disbursed; central=35000",
         "ok": true
     },
     {
@@ -151,6 +221,13 @@
         "name": "Member with an open loan is flagged as having an active loan",
         "expected": "true",
         "actual": "true",
+        "ok": true
+    },
+    {
+        "id": "LN-08A",
+        "name": "First repayment moves a disbursed loan to repaying",
+        "expected": "repaying",
+        "actual": "repaying",
         "ok": true
     },
     {
@@ -301,6 +378,13 @@
         "ok": true
     },
     {
+        "id": "LN-14",
+        "name": "Historical disbursement statistics include defaulted loans",
+        "expected": "26000",
+        "actual": 26000,
+        "ok": true
+    },
+    {
         "id": "REC-02",
         "name": "Rejected allocations created no ledger rows (allocations: 40,000 and settlement return only)",
         "expected": "2",
@@ -318,7 +402,7 @@
         "id": "CRD-02",
         "name": "Guarantor trust score is a bounded rule-based value (0-100)",
         "expected": "0 <= score <= 100",
-        "actual": "score=0",
+        "actual": "score=20",
         "ok": true
     }
 ]

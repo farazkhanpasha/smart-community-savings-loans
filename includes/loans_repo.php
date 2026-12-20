@@ -31,8 +31,8 @@ function loan_create(array $data): int
     if ($memberId <= 0) {
         throw new InvalidArgumentException('Invalid applicant.');
     }
-    if (!is_finite($amount) || $amount <= 0) {
-        throw new InvalidArgumentException('Loan amount must be a positive number.');
+    if (!money_amount_is_valid($data['amount'] ?? null)) {
+        throw new InvalidArgumentException('Loan amount must be positive and use no more than two decimal places.');
     }
     if (strlen($reason) < 10) {
         throw new InvalidArgumentException('Please provide a reason (at least 10 characters).');
@@ -430,7 +430,8 @@ function loan_evaluate(int $loanId, int $adminId, string $decision,
                        float $interestPercent = 0, ?string $note = null): bool
 {
     if (!in_array($decision, ['approved', 'rejected', 'disbursed'], true)) return false;
-    if (!is_finite($interestPercent) || $interestPercent < 0 || $interestPercent > 100) return false;
+    if (!is_finite($interestPercent) || $interestPercent < 0 || $interestPercent > 100
+        || abs($interestPercent - round($interestPercent, 2)) > 0.0000001) return false;
 
     $pdo = db();
     $centralLockHeld = false;
@@ -487,7 +488,7 @@ function loan_evaluate(int $loanId, int $adminId, string $decision,
         // Recheck central funds while holding the same named lock used by allocations.
         require_once __DIR__ . '/allocations_repo.php';
         $lendable = central_fund_position()['available'];
-        if ($lendable < 0 || $amount > $lendable + 0.001) {
+        if ($lendable < 0 || round($amount, 2) > round((float)$lendable, 2)) {
             $pdo->rollBack();
             return false;
         }
@@ -517,8 +518,8 @@ function loan_evaluate(int $loanId, int $adminId, string $decision,
 function loan_create_repayment(int $loanId, int $memberId, float $amount, string $method,
                                ?string $referenceNo, string $proofImage): int
 {
-    if (!is_finite($amount) || $amount <= 0) {
-        throw new InvalidArgumentException('Repayment amount must be positive.');
+    if (!money_amount_is_valid($amount)) {
+        throw new InvalidArgumentException('Repayment amount must be positive and use no more than two decimal places.');
     }
     if (!in_array($method, ['easypaisa', 'bank', 'cash', 'other'], true)) {
         throw new InvalidArgumentException('Invalid payment method.');
@@ -544,7 +545,7 @@ function loan_create_repayment(int $loanId, int $memberId, float $amount, string
         $stmt->execute([$loanId]);
         $committedAndPending = (float)$stmt->fetchColumn();
         $remaining = max(0, (float)$loan['total_payable'] - $committedAndPending);
-        if ($amount > $remaining + 0.001) {
+        if (round($amount, 2) > round($remaining, 2)) {
             throw new RuntimeException(
                 'Amount exceeds the remaining allowable balance (' . number_format($remaining, 2) .
                 '), including repayments already awaiting verification.'
@@ -606,7 +607,7 @@ function loan_process_repayment(int $repaymentId, string $decision, int $adminId
             );
             $stmt->execute([(int)$rep['loan_id']]);
             $alreadyRepaid = (float)$stmt->fetchColumn();
-            if ($alreadyRepaid + (float)$rep['amount'] > (float)$loan['total_payable'] + 0.001) {
+            if (round($alreadyRepaid + (float)$rep['amount'], 2) > round((float)$loan['total_payable'], 2)) {
                 throw new RuntimeException('This repayment exceeds the remaining amount payable. Reject it or ask the member to correct the amount.');
             }
         }
@@ -626,7 +627,7 @@ function loan_process_repayment(int $repaymentId, string $decision, int $adminId
             );
             $stmt->execute([(int)$rep['loan_id']]);
             $repaid = (float)$stmt->fetchColumn();
-            if ($repaid + 0.001 >= (float)$loan['total_payable']) {
+            if (round($repaid, 2) >= round((float)$loan['total_payable'], 2)) {
                 $pdo->prepare('UPDATE loans SET status = "completed" WHERE id = ? AND status IN ("repaying","disbursed")')
                     ->execute([(int)$rep['loan_id']]);
                 $completed = true;

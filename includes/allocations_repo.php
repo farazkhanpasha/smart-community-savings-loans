@@ -4,8 +4,8 @@ require_once __DIR__ . '/projects_repo.php';
 
 function allocation_create(int $projectId, float $amount, ?string $note, int $adminId): int
 {
-    if (!is_finite($amount) || $amount <= 0) {
-        throw new InvalidArgumentException('Allocation amount must be positive.');
+    if (!money_amount_is_valid($amount)) {
+        throw new InvalidArgumentException('Allocation amount must be positive and use no more than two decimal places.');
     }
 
     $pdo = db();
@@ -24,7 +24,7 @@ function allocation_create(int $projectId, float $amount, ?string $note, int $ad
         }
 
         $position = central_fund_position();
-        if ($position['available'] < 0 || $amount > $position['available'] + 0.001) {
+        if ($position['available'] < 0 || round($amount, 2) > round((float)$position['available'], 2)) {
             throw new RuntimeException('Insufficient central funds. Available: ' . number_format(max(0, $position['available']), 2));
         }
 

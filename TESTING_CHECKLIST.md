@@ -48,7 +48,7 @@ Use a development database only. Sign in as the appropriate test accounts and ch
 | Member project contribution notifies assigned Category Admin only | Pass |
 | Category Admin can verify/reject ordinary member contribution | Pass |
 | Category Admin cannot verify own contribution; Super Admin is notified | Pass |
-| Super Admin override verification of ordinary member project contribution is allowed and audited (`admin_override = 1`) | Pending re-run on `smart_community_test` |
+| Super Admin override verification of ordinary member project contribution is allowed and audited (`admin_override = 1`) | Pass — re-run on `smart_community_test` on 20 Dec 2026; see `tests/http_results.json` (`VER-02`) |
 | General/Central Fund contribution can be verified by Super Admin | Pass |
 | Super Admin contribution is verified by Category Admin, not self | Pass |
 | New registration notifies Super Admin and welcomes user | Pass |
