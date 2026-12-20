@@ -27,6 +27,33 @@ if (($target['role'] ?? '') === 'super_admin') {
 }
 
 switch ($action) {
+    case 'unassign_project':
+        $projectId = (int)input('project_id', 0);
+        if ($projectId <= 0 || ($target['role'] ?? '') !== 'category_admin') {
+            flash('error', 'Invalid Category Admin project assignment.');
+            break;
+        }
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT id, title FROM projects WHERE id = ? AND category_admin_id = ? FOR UPDATE');
+            $stmt->execute([$projectId, $id]);
+            $project = $stmt->fetch();
+            if (!$project) throw new RuntimeException('This administrator is not assigned to that project.');
+            $stmt = $pdo->prepare('UPDATE projects SET category_admin_id = NULL WHERE id = ? AND category_admin_id = ?');
+            $stmt->execute([$projectId, $id]);
+            if ($stmt->rowCount() !== 1) throw new RuntimeException('Assignment changed before it could be removed.');
+            audit('project.admin_unassign', 'project', $projectId, ['user_id' => $id]);
+            require_once __DIR__ . '/../../includes/notifications_repo.php';
+            notify($id, 'You have been unassigned from a project', 'You are no longer the Category Admin for "' . $project['title'] . '". Your role on other projects and your global account role are unchanged.', BASE_URL . 'public/projects/view.php?id=' . $projectId);
+            $pdo->commit();
+            flash('success', 'Category Admin unassigned from this project.');
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            flash('error', 'Could not unassign this Category Admin from the project.');
+        }
+        break;
+
     case 'approve':
         users_set_status($id, 'active');
         audit('user.approve', 'user', $id);

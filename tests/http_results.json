@@ -476,6 +476,13 @@
   "ok": true
  },
  {
+  "id": "USR-03",
+  "name": "Demotion rolls back role when project unassignment fails",
+  "expected": "role=category_admin; project remains assigned; no audit/notice",
+  "actual": "role=category_admin; project admin=5; audit=0; notice=0",
+  "ok": true
+ },
+ {
   "id": "USR-02",
   "name": "Demotion changes role and unassigns projects for Super Admin review",
   "expected": "role=member; project admin=NULL; audit and notice recorded",

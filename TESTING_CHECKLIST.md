@@ -30,6 +30,17 @@ Use a development database only. Sign in as the appropriate test accounts and ch
 4. For each event, open the notification from the bell/list.
    - Expected: it appears in the unread count and its link opens the relevant management page.
 
+## Project assignments, expense transparency, and loans
+
+1. As Super Admin, unassign a Category Admin from one of two assigned projects.
+   - Expected: only the selected project's admin assignment becomes NULL; the user's role remains Category Admin and the other assignment stays intact. An audit event and project-specific notification are recorded.
+2. Globally demote a Category Admin with assigned projects.
+   - Expected: role becomes Member and all their project assignments become NULL in one transaction. Project and financial records remain unchanged; a failed operation leaves role and assignments unchanged.
+3. Open a project detail page as a visitor or ordinary member.
+   - Expected: verified and pending itemized expenses appear with category, amount, date, and status. Pending expenses do not reduce the verified expense total or available balance. Rejected expenses and proof files are not exposed. Expense controls remain unavailable.
+4. Disburse an approved loan as Super Admin.
+   - Expected: status moves directly to `repaying`, `disbursed_at` is recorded, and a second disbursement or invalid state is rejected. Repayments continue to `completed` when fully paid.
+
 ## Before testing
 
 - Confirm the `notifications`, `complaints`, and `project_media` tables exist.
@@ -55,3 +66,5 @@ Use a development database only. Sign in as the appropriate test accounts and ch
 | Complaint notifies Super Admin | Pass |
 | Loan application notifies Super Admin and guarantors | Pass |
 | Notification unread count and links open correct pages | Pass |
+
+Project assignment, expense history, and loan lifecycle checks should be run with the automated suite as well as the manual cases above; public expense proof paths are intentionally omitted.

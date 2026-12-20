@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/projects_repo.php';
 require_once __DIR__ . '/../../includes/allocations_repo.php';
+require_once __DIR__ . '/../../includes/expenses_repo.php';
 
 $id = (int)input('id', 0);
 $project = projects_find($id);
@@ -19,6 +20,7 @@ $raised  = $fin['contributions'] + $fin['allocations'];
 $target  = (float)$project['target_amount'];
 $pct     = $target > 0 ? min(100, round($raised / $target * 100)) : 0;
 $allocs  = allocations_for_project($id);
+$expenses = expenses_public_for_project($id);
 
 $pageTitle = $project['title'];
 require __DIR__ . '/../../includes/header.php';
@@ -185,6 +187,23 @@ require __DIR__ . '/../../includes/header.php';
           </tr>
         <?php endforeach; ?>
       </tbody>
+    </table>
+  <?php endif; ?>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0;">Project expense history</h2>
+  <p style="color:var(--text-dim);">Verified expenses are included in the expense total and available balance. Pending expenses are shown for transparency and do not affect either figure. Rejected expenses are omitted. Supporting proof files are not publicly exposed.</p>
+  <?php if (empty($expenses)): ?>
+    <p style="color:var(--text-dim);">No public expense records yet.</p>
+  <?php else: ?>
+    <table style="width:100%; border-collapse:collapse; font-size:14px;">
+      <thead><tr style="text-align:left; border-bottom:1px solid var(--border);"><th style="padding:8px;">Expense</th><th style="padding:8px;">Category</th><th style="padding:8px;">Amount</th><th style="padding:8px;">Date</th><th style="padding:8px;">Status</th></tr></thead>
+      <tbody><?php foreach ($expenses as $expense): ?><tr style="border-bottom:1px solid var(--border);">
+        <td style="padding:8px;"><?= e($expense['title']) ?></td><td style="padding:8px;"><?= e(ucfirst($expense['expense_type'])) ?></td>
+        <td style="padding:8px;"><?= money($expense['amount']) ?></td><td style="padding:8px;"><?= e(date('d M Y', strtotime($expense['created_at']))) ?></td>
+        <td style="padding:8px;"><span class="pill"><?= e(ucfirst($expense['status'])) ?></span></td>
+      </tr><?php endforeach; ?></tbody>
     </table>
   <?php endif; ?>
 </div>

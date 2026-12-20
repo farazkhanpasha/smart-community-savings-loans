@@ -190,6 +190,15 @@ require __DIR__ . '/../../includes/header.php';
                  href="view.php?id=<?= (int)$p['id'] ?>">View</a>
               <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
                  href="edit.php?id=<?= (int)$p['id'] ?>">Edit</a>
+              <?php if (!empty($p['category_admin_id'])): ?>
+                <form method="post" action="<?= e(BASE_URL) ?>public/users/action.php" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                  <input type="hidden" name="id" value="<?= (int)$p['category_admin_id'] ?>">
+                  <input type="hidden" name="project_id" value="<?= (int)$p['id'] ?>">
+                  <input type="hidden" name="action" value="unassign_project">
+                  <button class="btn btn-ghost" style="padding:4px 10px; font-size:12px;" type="submit">Unassign admin</button>
+                </form>
+              <?php endif; ?>
             </td>
           </tr>
         <?php endforeach; ?>

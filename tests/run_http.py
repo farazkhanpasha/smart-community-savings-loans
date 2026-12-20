@@ -168,6 +168,15 @@ try:
     caid=sql("select id from users where email='ca@test.local'"); sa_id=sql("select id from users where email='sa@test.local'")
     sql(f"insert into projects(title,target_amount,status,category_admin_id,created_by) values('P1',1000,'open',{caid},{sa_id})")
     pid=sql("select id from projects limit 1")
+    sql(f"insert into projects(title,target_amount,status,category_admin_id,created_by) values('P2',1000,'open',{caid},{sa_id})")
+    pid2=sql("select id from projects where title='P2'")
+    r=post(sa,'public/users/action.php',{'id':caid,'project_id':pid2,'action':'unassign_project','csrf_token':csrf(sa)})
+    unassign_role=sql(f"select role from users where id={caid}")
+    unassign_first=sql(f"select category_admin_id from projects where id={pid}")
+    unassign_second=sql(f"select category_admin_id from projects where id={pid2}")
+    unassign_audit=sql(f"select count(*) from audit_log where action='project.admin_unassign' and entity_type='project' and entity_id={pid2}")
+    unassign_notice=sql(f"select count(*) from notifications where user_id={caid} and title='You have been unassigned from a project'")
+    rec('USR-01','Project-specific unassignment preserves role and other assignments','role=category_admin; P1 assigned; P2 NULL; audit and notice recorded',f'role={unassign_role}; P1={unassign_first}; P2={unassign_second}; audit={unassign_audit}; notice={unassign_notice}',r.status_code==302 and unassign_role=='category_admin' and unassign_first==caid and unassign_second=='NULL' and unassign_audit=='1' and unassign_notice=='1')
     sql(f"insert into contributions(member_id,project_id,amount,proof_image) values({caid},{pid},500,'x.png')")   # CA own
     sql(f"insert into contributions(member_id,project_id,amount,proof_image) values({uid},{pid},700,'x.png')")    # ordinary member (CA verifies)
     sql(f"insert into contributions(member_id,project_id,amount,proof_image) values({uid},{pid},800,'x.png')")    # ordinary member (SA override)
@@ -257,6 +266,24 @@ try:
     for k in range(5): login('ca@test.local','bad'+str(k))
     s5,r=login('ca@test.local')
     rec('AUTH-08','Account is temporarily locked after repeated failed logins (5 attempts)','correct password refused with "Too many login attempts"',f'{"Too many" in r.text}','Too many' in r.text)
+
+    # Inject a project update failure to verify demotion rolls its role update back.
+    sql("insert into users(full_name,email,password_hash,role,status,email_verified) select 'Rollback Admin','rollback_ca@test.local',password_hash,'category_admin','active',1 from users where email='m1@test.local'")
+    rollback_caid=sql("select id from users where email='rollback_ca@test.local'")
+    sa_id=sql("select id from users where email='sa@test.local'")
+    sql(f"insert into projects(title,target_amount,status,category_admin_id,created_by) values('Rollback project',100,'open',{rollback_caid},{sa_id})")
+    rollback_pid=sql("select id from projects where title='Rollback project'")
+    subprocess.run(mariadb_args(db_name=TEST_DB,batch=True)+['-e', "CREATE TRIGGER test_fail_project_unassign BEFORE UPDATE ON projects FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced rollback test failure'"], check=True, env=mariadb_env())
+    try:
+        rollback_response=post(sa,'public/users/action.php',{'id':rollback_caid,'action':'demote_member','csrf_token':csrf(sa)})
+    finally:
+        subprocess.run(mariadb_args(db_name=TEST_DB,batch=True)+['-e','DROP TRIGGER IF EXISTS test_fail_project_unassign'], check=True, env=mariadb_env())
+    rollback_role=sql(f"select role from users where id={rollback_caid}")
+    rollback_assignment=sql(f"select category_admin_id from projects where id={rollback_pid}")
+    rollback_audit=sql(f"select count(*) from audit_log where action='user.demote' and entity_type='user' and entity_id={rollback_caid}")
+    rollback_notice=sql(f"select count(*) from notifications where user_id={rollback_caid} and title='Your role has changed'")
+    rec('USR-03','Demotion rolls back role when project unassignment fails','role=category_admin; project remains assigned; no audit/notice',f'role={rollback_role}; project admin={rollback_assignment}; audit={rollback_audit}; notice={rollback_notice}',rollback_response.status_code==302 and rollback_role=='category_admin' and rollback_assignment==rollback_caid and rollback_audit=='0' and rollback_notice=='0')
+
     # Role demotion atomically unassigns managed projects and tells the user what happened.
     r=post(sa,'public/users/action.php',{'id':caid,'action':'demote_member','csrf_token':csrf(sa)})
     demotion_notice=sql(f"select body from notifications where user_id={caid} and title='Your role has changed' order by id desc limit 1")

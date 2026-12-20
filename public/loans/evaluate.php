@@ -18,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && input('decision') === 'disburse') {
         redirect(BASE_URL . 'public/loans/manage.php');
     }
 
+    // The repository records disbursed_at and moves approved loans directly to repaying.
     $ok = loan_evaluate($id, (int)$user['id'], 'disbursed',
         (float)$loanRow['interest_percent']);
     if ($ok) {
@@ -41,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && input('decision') === 'disburse') {
             BASE_URL . 'public/loans/view.php?id=' . $id
         );
     }
-    flash($ok ? 'success' : 'error', $ok ? 'Loan marked as disbursed.' : 'Could not disburse.');
+    flash($ok ? 'success' : 'error', $ok ? 'Loan disbursed and moved to repayment.' : 'Could not disburse.');
     redirect(BASE_URL . 'public/loans/manage.php');
 }
 

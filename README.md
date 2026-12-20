@@ -49,7 +49,10 @@ https://github.com/user-attachments/assets/cd8d61d2-d266-4e12-b49e-7caffd484da9
 
 ## Role demotion and response headers
 
-- Demoting a Category Admin changes the account role to Member and clears their project assignments in the same transaction. Those projects become unassigned for Super Admin review, and the user is notified.
+- Super Admin can unassign a Category Admin from one project. This clears only that project's `category_admin_id`, leaves the global role and other assignments unchanged, and records an audit event and notification. Project and financial records remain intact.
+- Global demotion changes the account role to Member and clears all of that user's project assignments in one transaction. Projects become unassigned for Super Admin review; project details, balances, contributions, allocations, expenses, and settlement history remain intact. The user is notified.
+- Public project details show verified and pending itemized expenses. Pending expenses are labeled and do not affect verified expense totals or available balances; rejected expenses and proof files are not publicly shown.
+- Loan lifecycle: `pending` / `guarantor_pending` → `approved` → `repaying` → `completed`. Successful disbursement records `disbursed_at` and moves directly from `approved` to `repaying`; duplicate disbursement is rejected.
 - Shared response headers use a CSP that permits existing inline page scripts/styles, Chart.js from jsDelivr, and Google Fonts. The inline allowances reflect the current PHP-rendered pages and should be tightened if those assets are moved to separate files.
 
 ## Fresh installation

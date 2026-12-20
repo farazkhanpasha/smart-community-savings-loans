@@ -1,6 +1,18 @@
 <?php
 require_once __DIR__ . '/../config/db.php';
 
+/** Public-safe project expense history. Proof paths and personal submitter data are omitted. */
+function expenses_public_for_project(int $projectId): array
+{
+    $stmt = db()->prepare(
+        'SELECT title, expense_type, amount, status, created_at
+         FROM expenses WHERE project_id = ? AND status IN ("verified", "pending")
+         ORDER BY created_at DESC, id DESC'
+    );
+    $stmt->execute([$projectId]);
+    return $stmt->fetchAll();
+}
+
 function expense_create(array $data): int
 {
     if (!money_amount_is_valid($data['amount'] ?? null)) {
