@@ -183,16 +183,16 @@
     },
     {
         "id": "LN-08",
-        "name": "Disbursement enters disbursed state and reduces central funds",
-        "expected": "disbursed; central=35000",
-        "actual": "disbursed; central=35000",
+        "name": "Disbursement enters repaying, records disbursed_at, and reduces central funds",
+        "expected": "repaying; timestamp set; central=35000",
+        "actual": "repaying; disbursed_at=set; central=35000",
         "ok": true
     },
     {
         "id": "LN-09",
         "name": "Second disbursement of the same loan is refused (deducted once)",
-        "expected": "false; central=35000",
-        "actual": "false; central=35000",
+        "expected": "false; status repaying; central=35000",
+        "actual": "false; repaying; central=35000",
         "ok": true
     },
     {
@@ -225,7 +225,7 @@
     },
     {
         "id": "LN-08A",
-        "name": "First repayment moves a disbursed loan to repaying",
+        "name": "First repayment keeps the post-disbursement loan in repaying",
         "expected": "repaying",
         "actual": "repaying",
         "ok": true

@@ -147,6 +147,7 @@ require __DIR__ . '/../../includes/header.php';
                 <form method="post" action="evaluate.php" style="display:inline;">
                   <input type="hidden" name="id" value="<?= (int)$l['id'] ?>">
                   <input type="hidden" name="decision" value="disburse">
+                  <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                   <button class="btn btn-primary" style="padding:4px 10px; font-size:12px;"
                           onclick="return confirm('Mark this loan as disbursed?');">
                     Disburse

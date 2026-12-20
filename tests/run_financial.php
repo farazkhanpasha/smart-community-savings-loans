@@ -136,9 +136,9 @@ $ok=loan_evaluate($loan,$sa,'approved',10); $l=loan_find($loan);
 rec('LN-06','Approval at 10% sets total_payable = 27,500','approved; 27500',$st($loan).'; '.$l['total_payable'],$ok&&eq($l['total_payable'],27500));
 rec('LN-07','Approval alone does not change central balance','60000',$central(),eq($central(),60000));
 $ok=loan_evaluate($loan,$sa,'disbursed',10);
-rec('LN-08','Disbursement enters disbursed state and reduces central funds','disbursed; central=35000',$st($loan).'; central='.$central(),$ok&&$st($loan)==='disbursed'&&eq($central(),35000));
+rec('LN-08','Disbursement enters repaying, records disbursed_at, and reduces central funds','repaying; timestamp set; central=35000',$st($loan).'; disbursed_at='.(!empty(loan_find($loan)['disbursed_at'])?'set':'missing').'; central='.$central(),$ok&&$st($loan)==='repaying'&&!empty(loan_find($loan)['disbursed_at'])&&eq($central(),35000));
 $ok=loan_evaluate($loan,$sa,'disbursed',10);
-rec('LN-09','Second disbursement of the same loan is refused (deducted once)','false; central=35000',var_export($ok,true).'; central='.$central(),$ok===false&&eq($central(),35000));
+rec('LN-09','Second disbursement of the same loan is refused (deducted once)','false; status repaying; central=35000',var_export($ok,true).'; '.$st($loan).'; central='.$central(),$ok===false&&$st($loan)==='repaying'&&eq($central(),35000));
 // insufficient funds disbursement
 $loan2=loan_create(['member_id'=>$m2,'amount'=>90000,'reason'=>'large business loan','document_path'=>null,'guarantor_ids'=>[$m1]]);
 $g2=(int)$pdo->query("SELECT id FROM loan_guarantors WHERE loan_id=$loan2")->fetchColumn(); loan_guarantor_respond($g2,$m1,'accepted'); loan_evaluate($loan2,$sa,'approved',0);
@@ -154,7 +154,7 @@ rec('LN-13','Member with an open loan is flagged as having an active loan','true
 
 // ---- Step 5: repayments
 $rp=loan_create_repayment($loan,$m1,20000,'bank','RP1','p.png');
-rec('LN-08A','First repayment moves a disbursed loan to repaying','repaying',$st($loan),$st($loan)==='repaying');
+rec('LN-08A','First repayment keeps the post-disbursement loan in repaying','repaying',$st($loan),$st($loan)==='repaying');
 rec('REP-01','Pending repayment (20,000) does not change central balance','35000',$central(),eq($central(),35000));
 $x=tryit(fn()=>loan_create_repayment($loan,$m1,8000,'bank','RP2','p.png'));
 rec('REP-02','Repayment exceeding remaining payable (incl. pending) is rejected','exception',$x['ok']?'accepted':$x['msg'],!$x['ok']);

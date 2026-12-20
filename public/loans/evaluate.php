@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && input('decision') === 'disburse') {
         redirect(BASE_URL . 'public/loans/manage.php');
     }
     if ($loanRow['status'] !== 'approved' || !empty($loanRow['disbursed_at'])) {
-        flash('error', 'Only approved, undistributed loans can be disbursed.');
+        flash('error', 'Only approved loans that have not already been disbursed can be disbursed.');
         redirect(BASE_URL . 'public/loans/manage.php');
     }
 

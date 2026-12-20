@@ -257,11 +257,28 @@ try:
     for k in range(5): login('ca@test.local','bad'+str(k))
     s5,r=login('ca@test.local')
     rec('AUTH-08','Account is temporarily locked after repeated failed logins (5 attempts)','correct password refused with "Too many login attempts"',f'{"Too many" in r.text}','Too many' in r.text)
-    # Role demotion preserves the assignment record and tells the user what actually happened.
+    # Role demotion atomically unassigns managed projects and tells the user what happened.
     r=post(sa,'public/users/action.php',{'id':caid,'action':'demote_member','csrf_token':csrf(sa)})
     demotion_notice=sql(f"select body from notifications where user_id={caid} and title='Your role has changed' order by id desc limit 1")
     assigned_admin=sql(f"select category_admin_id from projects where id={pid}")
-    rec('USR-02','Demotion does not claim project reassignment; assignment remains for admin review',f'body explains unchanged assignment; project admin id={caid}',f'{demotion_notice}; project admin id={assigned_admin}',r.status_code==302 and assigned_admin==caid and 'have not been changed' in demotion_notice and 'reassign' in demotion_notice.lower())
+    demoted_role=sql(f"select role from users where id={caid}")
+    demotion_audit=sql(f"select count(*) from audit_log where action='user.demote' and entity_type='user' and entity_id={caid}")
+    rec('USR-02','Demotion changes role and unassigns projects for Super Admin review','role=member; project admin=NULL; audit and notice recorded',f'role={demoted_role}; project admin={assigned_admin}; audit={demotion_audit}; notice={demotion_notice}',r.status_code==302 and demoted_role=='member' and assigned_admin=='NULL' and demotion_audit=='1' and 'unassigned for Super Admin review' in demotion_notice)
+
+    # Disbursement uses the approved -> repaying lifecycle and records a timestamp.
+    sql(f"insert into loans(member_id,amount,interest_percent,total_payable,reason,status,approved_by,approved_at) values({uid},100,0,100,'HTTP lifecycle check','approved',{sa_id},NOW())")
+    test_loan=sql(f"select id from loans where member_id={uid} and reason='HTTP lifecycle check' order by id desc limit 1")
+    sa_loan,sa_loan_login=login('sa@test.local','Password123!Long')
+    disburse_token=csrf(sa_loan,'public/loans/manage.php')
+    r=post(sa_loan,'public/loans/evaluate.php',{'id':test_loan,'decision':'disburse','csrf_token':disburse_token})
+    loan_status=sql(f"select status from loans where id={test_loan}")
+    disbursed_at=sql(f"select disbursed_at is not null from loans where id={test_loan}")
+    disburse_audits=sql(f"select count(*) from audit_log where action='loan.disburse' and entity_type='loan' and entity_id={test_loan}")
+    rec('LN-HTTP-01','Disbursement moves approved loan to repaying and records disbursed_at','repaying; timestamp set; one audit',f'login={sa_loan_login.status_code}; response={r.status_code}->{loc(r)}; status={loan_status}; timestamp={disbursed_at}; audit={disburse_audits}',sa_loan_login.status_code==302 and r.status_code==302 and loan_status=='repaying' and disbursed_at=='1' and disburse_audits=='1')
+    r=post(sa_loan,'public/loans/evaluate.php',{'id':test_loan,'decision':'disburse','csrf_token':disburse_token})
+    loan_status=sql(f"select status from loans where id={test_loan}")
+    disburse_audits=sql(f"select count(*) from audit_log where action='loan.disburse' and entity_type='loan' and entity_id={test_loan}")
+    rec('LN-HTTP-02','Duplicate disbursement leaves loan and audit unchanged','repaying; one audit',f'status={loan_status}; audits={disburse_audits}',r.status_code==302 and loan_status=='repaying' and disburse_audits=='1')
 finally:
     srv.terminate()
     try:

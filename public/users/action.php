@@ -82,20 +82,31 @@ switch ($action) {
         break;
 
     case 'demote_member':
-        users_set_role($id, 'member');
-        audit('user.demote', 'user', $id);
-        require_once __DIR__ . '/../../includes/notifications_repo.php';
-        notify(
-            $id,
-            'Your role has changed',
-            'You have been moved back to a regular Member. ' .
-            'Your project assignment records have not been changed. A Super Admin can review and reassign any projects you managed.',
-            BASE_URL . 'public/dashboard.php'
-        );
-        flash('success',
-            "{$target['full_name']} has been demoted back to Member. " .
-            "Their project assignment records were not changed and may need review."
-        );
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            users_set_role($id, 'member');
+            $stmt = $pdo->prepare('UPDATE projects SET category_admin_id = NULL WHERE category_admin_id = ?');
+            $stmt->execute([$id]);
+            $unassignedProjects = $stmt->rowCount();
+
+            audit('user.demote', 'user', $id, ['unassigned_projects' => $unassignedProjects]);
+            require_once __DIR__ . '/../../includes/notifications_repo.php';
+            notify(
+                $id,
+                'Your role has changed',
+                'You have been moved back to a regular Member. Projects assigned to you have been unassigned for Super Admin review.',
+                BASE_URL . 'public/dashboard.php'
+            );
+            $pdo->commit();
+            flash('success',
+                "{$target['full_name']} has been demoted back to Member. " .
+                'Their projects are now unassigned for Super Admin review.'
+            );
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            flash('error', 'Could not demote this user. No role or project assignments were changed.');
+        }
         break;
 
     default:

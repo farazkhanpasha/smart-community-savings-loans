@@ -45,11 +45,11 @@ https://github.com/user-attachments/assets/cd8d61d2-d266-4e12-b49e-7caffd484da9
 
 - Loans normally progress from `guarantor_pending` to `under_review` once guarantors respond.
 - Super Admin may explicitly override and approve a loan while still in `guarantor_pending`; this is recorded in `audit_log` with `guarantor_override = 1` and `previous_status = 'guarantor_pending'`.
-- After approval, disbursement persists `disbursed`; the first repayment moves the loan to `repaying`, followed by `completed` when fully repaid. Defaulted loans remain part of historical disbursement totals.
+- After approval, disbursement moves the loan to `repaying` and records `disbursed_at`; later repayments keep it in `repaying` until it becomes `completed`. Duplicate disbursement is rejected. Defaulted loans remain part of historical disbursement totals.
 
 ## Role demotion and response headers
 
-- Demoting a Category Admin changes the account role only. Existing project assignment records are left for Super Admin review; the notification does not claim that projects were reassigned.
+- Demoting a Category Admin changes the account role to Member and clears their project assignments in the same transaction. Those projects become unassigned for Super Admin review, and the user is notified.
 - Shared response headers use a CSP that permits existing inline page scripts/styles, Chart.js from jsDelivr, and Google Fonts. The inline allowances reflect the current PHP-rendered pages and should be tightened if those assets are moved to separate files.
 
 ## Fresh installation

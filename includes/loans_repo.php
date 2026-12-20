@@ -492,10 +492,10 @@ function loan_evaluate(int $loanId, int $adminId, string $decision,
             $pdo->rollBack();
             return false;
         }
-        // Disbursement is a separate lifecycle event from approval:
-        // preserve the original approved_by, approved_at, interest_percent, and total_payable.
+        // Disbursement records its timestamp and moves the loan into the repayment lifecycle.
+        // Keep approved_by, approved_at, interest_percent, and total_payable unchanged.
         $stmt = $pdo->prepare(
-            'UPDATE loans SET status = "disbursed", disbursed_at = NOW()
+            'UPDATE loans SET status = "repaying", disbursed_at = NOW()
              WHERE id = ? AND status = "approved" AND disbursed_at IS NULL'
         );
         $stmt->execute([$loanId]);

@@ -477,9 +477,23 @@
  },
  {
   "id": "USR-02",
-  "name": "Demotion does not claim project reassignment; assignment remains for admin review",
-  "expected": "body explains unchanged assignment; project admin id=4",
-  "actual": "You have been moved back to a regular Member. Your project assignment records have not been changed. A Super Admin can review and reassign any projects you managed.; project admin id=4",
+  "name": "Demotion changes role and unassigns projects for Super Admin review",
+  "expected": "role=member; project admin=NULL; audit and notice recorded",
+  "actual": "role=member; project admin=NULL; audit=1; notice=You have been moved back to a regular Member. Projects assigned to you have been unassigned for Super Admin review.",
+  "ok": true
+ },
+ {
+  "id": "LN-HTTP-01",
+  "name": "Disbursement moves approved loan to repaying and records disbursed_at",
+  "expected": "repaying; timestamp set; one audit",
+  "actual": "login=302; response=302->http://127.0.0.1:8099/public/loans/manage.php; status=repaying; timestamp=1; audit=1",
+  "ok": true
+ },
+ {
+  "id": "LN-HTTP-02",
+  "name": "Duplicate disbursement leaves loan and audit unchanged",
+  "expected": "repaying; one audit",
+  "actual": "status=repaying; audits=1",
   "ok": true
  }
 ]
