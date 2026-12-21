@@ -52,6 +52,35 @@
     backdrop.addEventListener('click', function() { setMobileSidebar(false); });
   }
 
+  // Sidebar category accordion
+  var sidebarNav = document.getElementById('mainNav');
+
+  if (sidebarNav) {
+    sidebarNav.querySelectorAll('.sidebar-group-label').forEach(function(group) {
+      var items = [];
+      var next = group.nextElementSibling;
+
+      while (next && !next.classList.contains('sidebar-group-label')) {
+        if (next.classList.contains('sidebar-nav-item')) items.push(next);
+        next = next.nextElementSibling;
+      }
+
+      var open = items.some(function(item) {
+        return item.classList.contains('active');
+      });
+
+      function setOpen(value) {
+        open = value;
+        group.setAttribute('aria-expanded', value ? 'true' : 'false');
+        items.forEach(function(item) { item.hidden = !value; });
+      }
+
+      setOpen(open);
+      group.addEventListener('click', function() { setOpen(!open); });
+    });
+  }
+
+
   // Guest mobile nav toggle
   var navToggle = document.getElementById('navToggle');
   var mainNav = document.getElementById('mainNav');

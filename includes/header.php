@@ -109,10 +109,10 @@ $pageTitle = $pageTitle ?? APP_NAME;
       </div>
 
       <nav class="nav-links sidebar-nav" id="mainNav">
-        <div class="sidebar-group-label">Overview</div>
+        <button type="button" class="sidebar-group-label" aria-expanded="false">Overview<span class="sidebar-group-chevron" aria-hidden="true">⌄</span></button>
         <?= $__navLink(BASE_URL . 'public/dashboard.php', 'Dashboard', $__ic['dashboard'], $__isActive('/dashboard.php')) ?>
 
-        <div class="sidebar-group-label">Community</div>
+        <button type="button" class="sidebar-group-label" aria-expanded="false">Community<span class="sidebar-group-chevron" aria-hidden="true">⌄</span></button>
         <?= $__navLink(BASE_URL . 'public/projects/list.php', 'Projects', $__ic['folder'], $__isActive('/projects/list.php') || $__isActive('/projects/view.php')) ?>
         <?php if ($__user['role'] === 'category_admin'): ?>
           <?= $__navLink(BASE_URL . 'public/projects/my.php', 'My Projects', $__ic['folder'], $__isActive('/projects/my.php')) ?>
@@ -120,7 +120,7 @@ $pageTitle = $pageTitle ?? APP_NAME;
         <?= $__navLink(BASE_URL . 'public/gallery/list.php', 'Gallery', $__ic['gallery'], $__isActive('/gallery/')) ?>
         <?= $__navLink(BASE_URL . 'public/activity.php', 'Activity Feed', $__ic['activity'], $__isActive('/activity.php')) ?>
 
-        <div class="sidebar-group-label">Finance</div>
+        <button type="button" class="sidebar-group-label" aria-expanded="false">Finance<span class="sidebar-group-chevron" aria-hidden="true">⌄</span></button>
         <?= $__navLink(BASE_URL . 'public/funds.php', 'Central Fund', $__ic['wallet'], $__isActive('/funds.php')) ?>
         <?= $__navLink(BASE_URL . 'public/contributions/add.php', 'Make Contribution', $__ic['plus'], $__isActive('/contributions/add.php')) ?>
         <?= $__navLink(BASE_URL . 'public/contributions/list.php', 'My Contributions', $__ic['list'], $__isActive('/contributions/list.php')) ?>
@@ -148,12 +148,12 @@ $pageTitle = $pageTitle ?? APP_NAME;
           <?= $__navLink(BASE_URL . 'public/allocations/add.php', 'Allocate Funds', $__ic['dollar'], $__isActive('/allocations/add.php')) ?>
         <?php endif; ?>
 
-        <div class="sidebar-group-label">Participation</div>
+        <button type="button" class="sidebar-group-label" aria-expanded="false">Participation<span class="sidebar-group-chevron" aria-hidden="true">⌄</span></button>
         <?= $__navLink(BASE_URL . 'public/polls/list.php', 'Polls', $__ic['poll'], $__isActive('/polls/')) ?>
         <?= $__navLink(BASE_URL . 'public/announcements/list.php', 'Announcements', $__ic['announce'], $__isActive('/announcements/')) ?>
 
         <?php if ($__user['role'] === 'super_admin'): ?>
-          <div class="sidebar-group-label">Admin</div>
+          <button type="button" class="sidebar-group-label" aria-expanded="false">Admin<span class="sidebar-group-chevron" aria-hidden="true">⌄</span></button>
           <?= $__navLink(BASE_URL . 'public/users/list.php', 'Manage Users', $__ic['users'], $__isActive('/users/')) ?>
           <?= $__navLink(BASE_URL . 'public/projects/manage.php', 'Manage Projects', $__ic['folder'], $__isActive('/projects/manage.php') || $__isActive('/projects/edit.php') || $__isActive('/projects/settle.php')) ?>
           <?= $__navLink(BASE_URL . 'public/loans/manage.php', 'Manage Loans', $__ic['card'], $__isActive('/loans/manage.php') || $__isActive('/loans/evaluate.php')) ?>

@@ -3474,3 +3474,35 @@ html.sidebar-collapsed .sidebar-user {
         min-width: 0;
     }
 }
+
+/* Keep sidebar navigation visible on tablet and mobile */
+@media (max-width: 900px) {
+  .app-sidebar .sidebar-nav {
+    display: flex !important;
+  }
+}
+
+/* Sidebar accordion controls */
+.app-sidebar button.sidebar-group-label {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sidebar-group-chevron {
+  transition: transform 0.2s ease;
+}
+
+.sidebar-group-label[aria-expanded="true"] .sidebar-group-chevron {
+  transform: rotate(180deg);
+}
+
+.app-sidebar .sidebar-nav-item[hidden] {
+  display: none !important;
+}
