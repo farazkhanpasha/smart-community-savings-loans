@@ -38,71 +38,73 @@ $adminVerifiedContribs = array_values(array_filter($allVerifiedContribs, static 
 $pageTitle = 'Community Fund';
 require __DIR__ . '/../includes/header.php';
 ?>
-<p><a href="<?= e(BASE_URL) ?>public/dashboard.php">← Back to Dashboard</a></p>
-<h1>Community Fund Transparency</h1>
-<p style="color:var(--text-dim);">
-  Live snapshot of community money — where it came from and where it went.
-  Only <b>verified</b> transactions are counted.
-</p>
-
-<div class="grid" style="margin:20px 0;">
-  <div class="stat">
-    <div class="label">Total Community Funds (all locations)</div>
-    <div class="value" style="color:var(--primary);"><?= money($totalMoney['total_in'] - $totalMoney['total_out']) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Total money currently held in Central Fund and all projects.
-    </div>
-  </div>
-  <div class="stat">
-    <div class="label">Central Fund (available)</div>
-    <div class="value" style="color:var(--success);"><?= money($pos['available']) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Free cash ready to be allocated or lent out.
-    </div>
-  </div>
-  <div class="stat">
-    <div class="label">Untransferred Project Surplus</div>
-    <div class="value" style="color:var(--warning);"><?= money($totalUntransferredSurplus) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Extra funds sitting in projects beyond their targets.
-    </div>
-  </div>
-  <div class="stat">
-    <div class="label">Total Contributions (general)</div>
-    <div class="value"><?= money($pos['total_in']) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Verified by Super Admin
-    </div>
-  </div>
-  <div class="stat">
-    <div class="label">Loan Repayments Received</div>
-    <div class="value" style="color:var(--success);"><?= money($totalRepaid) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Returned to Central Fund
-    </div>
-  </div>
-  <div class="stat">
-    <div class="label">Allocated to Projects</div>
-    <div class="value" style="color:var(--primary);"><?= money($pos['total_out']) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Net amount moved from Central Fund to projects.
-    </div>
-  </div>
-  <div class="stat">
-    <div class="label">Currently Out as Loans</div>
-    <div class="value" style="color:var(--warning);"><?= money($outstanding) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Borrowed, awaiting repayment
-    </div>
-  </div>
-  <div class="stat">
-    <div class="label">Available to Lend</div>
-    <div class="value" style="color:var(--primary);"><?= money($lendable) ?></div>
-    <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">
-      Same as Central Fund available
-    </div>
-  </div>
+<div class="fund-page-header">
+  <a class="fund-back-link" href="<?= e(BASE_URL) ?>public/dashboard.php">← Back to Dashboard</a>
+  <h1>Community Fund</h1>
+  <p>Financial overview, project balances and verified community transactions.</p>
 </div>
+
+<section class="fund-overview">
+  <div class="fund-overview-main">
+    <div class="fund-eyebrow">CENTRAL FUND · AVAILABLE BALANCE</div>
+    <div class="fund-main-amount"><?= money($pos['available']) ?></div>
+    <p>Funds currently available for project allocations or community loans.</p>
+    <div class="fund-main-foot">
+      <span class="fund-live-dot"></span>
+      Based on verified transactions
+    </div>
+  </div>
+
+  <div class="fund-overview-side">
+    <div class="fund-side-stat">
+      <span>Total Community Funds</span>
+      <strong><?= money($totalMoney['total_in'] - $totalMoney['total_out']) ?></strong>
+      <small>Held across the central fund and projects</small>
+    </div>
+    <div class="fund-side-stat">
+      <span>Outstanding Loans</span>
+      <strong><?= money($outstanding) ?></strong>
+      <small>Currently awaiting repayment</small>
+    </div>
+    <div class="fund-side-stat">
+      <span>Untransferred Project Surplus</span>
+      <strong><?= money($totalUntransferredSurplus) ?></strong>
+      <small>Available surplus remaining in projects</small>
+    </div>
+  </div>
+</section>
+
+<section class="fund-activity">
+  <div class="fund-section-heading">
+    <div>
+      <h2>Fund Activity</h2>
+      <p>Where central fund money has come from and where it has gone.</p>
+    </div>
+  </div>
+
+  <div class="fund-activity-grid">
+    <div class="fund-activity-item">
+      <span class="fund-activity-label">General Contributions</span>
+      <strong><?= money($pos['total_in']) ?></strong>
+      <small>Verified contributions to the central fund</small>
+    </div>
+    <div class="fund-activity-item">
+      <span class="fund-activity-label">Loan Repayments</span>
+      <strong class="fund-positive"><?= money($totalRepaid) ?></strong>
+      <small>Money returned to the central fund</small>
+    </div>
+    <div class="fund-activity-item">
+      <span class="fund-activity-label">Project Allocations</span>
+      <strong><?= money($pos['total_out']) ?></strong>
+      <small>Net amount transferred to projects</small>
+    </div>
+    <div class="fund-activity-item">
+      <span class="fund-activity-label">Available to Lend</span>
+      <strong><?= money($lendable) ?></strong>
+      <small>Currently available for lending</small>
+    </div>
+  </div>
+</section>
 
 <div class="card" style="background: rgba(56,189,248,.05); border-left: 4px solid var(--primary); font-size: 14px;">
     <b>Accounting Note:</b> Allocations sent to a project stay in that project's balance until the project is 

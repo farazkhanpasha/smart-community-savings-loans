@@ -44,108 +44,137 @@ $actions = array_column($actionsRaw, 'grp');
 $pageTitle = 'Audit Log';
 require __DIR__ . '/../../includes/header.php';
 ?>
-<h1>Audit Log</h1>
-<p style="color:var(--text-dim);">
-  Complete record of every critical action performed in the system.
-  Total entries: <b><?= $total ?></b>
-</p>
+<div class="audit-page">
 
-<div class="card">
-  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-    <strong>Filter:</strong>
-    <a class="btn btn-ghost" href="list.php">All</a>
-    <?php foreach ($actions as $a): ?>
-      <a class="btn btn-ghost" href="?action=<?= e($a) ?>">
-        <?= e($a) ?>
-      </a>
-    <?php endforeach; ?>
-  </div>
+  <header class="audit-page-header">
+    <div>
+      <span class="audit-eyebrow">SYSTEM SECURITY</span>
+      <h1>Audit Activity</h1>
+      <p>A chronological record of important actions performed across the community system.</p>
+    </div>
+  </header>
 
-  <?php if (empty($rows)): ?>
-    <p style="color:var(--text-dim);">No entries match the filter.</p>
-  <?php else: ?>
-    <div style="overflow-x:auto;">
-      <table style="width:100%; border-collapse:collapse; font-size:13px;">
-        <thead>
-          <tr style="text-align:left; border-bottom:1px solid var(--border);">
-            <th style="padding:8px;">When</th>
-            <th style="padding:8px;">User</th>
-            <th style="padding:8px;">Action</th>
-            <th style="padding:8px;">Entity</th>
-            <th style="padding:8px;">Details</th>
-          </tr>
-        </thead>
-        <tbody>
-        <?php foreach ($rows as $r): ?>
-          <tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:6px; color:var(--text-dim); white-space:nowrap;">
-              <?= e(date('d M Y H:i:s', strtotime($r['created_at']))) ?>
-            </td>
-            <td style="padding:6px;">
-              <?= e($r['user_name'] ?? '— system —') ?>
-            </td>
-            <td style="padding:6px;">
-              <span class="pill"><?= e($r['action']) ?></span>
-            </td>
-            <td style="padding:6px; color:var(--text-dim); white-space:nowrap;">
-              <?= e($r['entity_type'] ?? '') ?>
-              <?= $r['entity_id'] ? '#' . (int)$r['entity_id'] : '' ?>
-            </td>
-            <td style="padding:6px; color:var(--text-dim); font-size:12px;
-                       max-width:400px; word-break:break-word;">
-              <?php
-                if ($r['meta']) {
-                    $decoded = json_decode($r['meta'], true);
-                    if (is_array($decoded)) {
-                        $parts = [];
-                        foreach ($decoded as $k => $v) {
-                            $parts[] = $k . '=' . (is_scalar($v) ? $v : json_encode($v));
-                        }
-                        echo e(implode(' · ', $parts));
-                    } else {
-                        echo e($r['meta']);
-                    }
-                } else {
-                    echo '—';
-                }
-              ?>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
+  <section class="audit-panel">
+    <div class="audit-toolbar">
+      <div class="audit-toolbar-top">
+        <div>
+          <h2>Activity Records</h2>
+          <p>Review user actions and system events.</p>
+        </div>
+        <div class="audit-total audit-total-inline">
+          <span>Matching entries</span>
+          <strong><?= number_format($total) ?></strong>
+        </div>
+      </div>
+
+      <div class="audit-filter-row">
+        <a class="audit-filter <?= !$actionFilter ? 'is-active' : '' ?>" href="list.php">All Activity</a>
+
+        <form method="GET" class="audit-filter-form">
+          <label for="audit-action-filter">Filter by action</label>
+          <select id="audit-action-filter" name="action" onchange="this.form.submit()">
+            <option value="">All actions</option>
+            <?php foreach ($actions as $a): ?>
+              <option value="<?= e($a) ?>" <?= $actionFilter === $a ? 'selected' : '' ?>>
+                <?= e($a) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </form>
+      </div>
     </div>
 
-    <?php if ($pages > 1): ?>
-      <div style="margin-top:16px; display:flex; gap:6px; flex-wrap:wrap;">
-        <?php if ($page > 1): ?>
-          <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
-             href="?page=<?= $page - 1 ?><?= $actionFilter ? '&action=' . e($actionFilter) : '' ?>">
-            ← Prev
-          </a>
-        <?php endif; ?>
-
-        <?php
-          $start = max(1, $page - 2);
-          $end   = min($pages, $page + 2);
-          for ($i = $start; $i <= $end; $i++):
-        ?>
-          <a class="btn <?= $i === $page ? 'btn-primary' : 'btn-ghost' ?>"
-             style="padding:4px 10px; font-size:12px;"
-             href="?page=<?= $i ?><?= $actionFilter ? '&action=' . e($actionFilter) : '' ?>">
-            <?= $i ?>
-          </a>
-        <?php endfor; ?>
-
-        <?php if ($page < $pages): ?>
-          <a class="btn btn-ghost" style="padding:4px 10px; font-size:12px;"
-             href="?page=<?= $page + 1 ?><?= $actionFilter ? '&action=' . e($actionFilter) : '' ?>">
-            Next →
-          </a>
-        <?php endif; ?>
+    <?php if (empty($rows)): ?>
+      <div class="audit-empty">
+        <strong>No audit entries found</strong>
+        <p>No records match the selected filter.</p>
       </div>
+    <?php else: ?>
+      <div class="audit-table-wrap">
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>User</th>
+              <th>Action</th>
+              <th>Entity</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+          <?php foreach ($rows as $r): ?>
+            <tr>
+              <td class="audit-time">
+                <?= e(date('d M Y H:i:s', strtotime($r['created_at']))) ?>
+              </td>
+              <td class="audit-user">
+                <?= e($r['user_name'] ?? '— system —') ?>
+              </td>
+              <td>
+                <span class="audit-action"><?= e($r['action']) ?></span>
+              </td>
+              <td class="audit-entity">
+                <?= e($r['entity_type'] ?? '') ?>
+                <?= $r['entity_id'] ? '#' . (int)$r['entity_id'] : '' ?>
+              </td>
+              <td class="audit-details">
+                <?php
+                  if ($r['meta']) {
+                      $decoded = json_decode($r['meta'], true);
+                      if (is_array($decoded)) {
+                          $parts = [];
+                          foreach ($decoded as $k => $v) {
+                              $parts[] = $k . '=' . (is_scalar($v) ? $v : json_encode($v));
+                          }
+                          echo e(implode(' · ', $parts));
+                      } else {
+                          echo e($r['meta']);
+                      }
+                  } else {
+                      echo '—';
+                  }
+                ?>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+
+      <?php if ($pages > 1): ?>
+        <nav class="audit-pagination" aria-label="Audit log pages">
+          <span class="audit-page-info">Page <?= $page ?> of <?= $pages ?></span>
+          <div class="audit-page-links">
+            <?php if ($page > 1): ?>
+              <a class="audit-page-link"
+                 href="?page=<?= $page - 1 ?><?= $actionFilter ? '&action=' . e($actionFilter) : '' ?>">
+                ← Previous
+              </a>
+            <?php endif; ?>
+
+            <?php
+              $start = max(1, $page - 2);
+              $end   = min($pages, $page + 2);
+              for ($i = $start; $i <= $end; $i++):
+            ?>
+              <a class="audit-page-link <?= $i === $page ? 'is-current' : '' ?>"
+                 href="?page=<?= $i ?><?= $actionFilter ? '&action=' . e($actionFilter) : '' ?>">
+                <?= $i ?>
+              </a>
+            <?php endfor; ?>
+
+            <?php if ($page < $pages): ?>
+              <a class="audit-page-link"
+                 href="?page=<?= $page + 1 ?><?= $actionFilter ? '&action=' . e($actionFilter) : '' ?>">
+                Next →
+              </a>
+            <?php endif; ?>
+          </div>
+        </nav>
+      <?php endif; ?>
     <?php endif; ?>
-  <?php endif; ?>
+  </section>
 </div>
+
 
 <?php require __DIR__ . '/../../includes/footer.php'; ?>

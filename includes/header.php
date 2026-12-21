@@ -56,7 +56,7 @@ $__ic = [
 
 $pageTitle = $pageTitle ?? APP_NAME;
 ?><!doctype html>
-<html lang="en" data-theme="dark"<?= !empty($__htmlClass) ? ' class="' . e($__htmlClass) . '"' : '' ?>>
+<html lang="en" data-theme="light"<?= !empty($__htmlClass) ? ' class="' . e($__htmlClass) . '"' : '' ?>>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

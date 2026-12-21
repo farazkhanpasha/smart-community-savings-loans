@@ -26,14 +26,38 @@ if ($search !== '') {
 $pageTitle = 'User Management';
 require __DIR__ . '/../../includes/header.php';
 ?>
-<h1>User Management</h1>
+<div class="users-page">
+  <div class="users-page-header">
+    <div>
+      <span class="users-eyebrow">COMMUNITY ADMINISTRATION</span>
+      <h1>User Management</h1>
+      <p>Manage community members, review registrations and control user access.</p>
+    </div>
+  </div>
 
-<div class="grid" style="margin: 20px 0;">
-  <a class="stat" href="?role=member"><div class="label">Total Members</div><div class="value"><?= $stats['total_members'] ?></div></a>
-  <a class="stat stat-warning" href="?status=pending"><div class="label">Pending Approval</div><div class="value" style="color:var(--warning);"><?= $stats['pending_users'] ?></div></a>
-  <a class="stat stat-success" href="?status=active"><div class="label">Active Users</div><div class="value" style="color:var(--success);"><?= $stats['active_users'] ?></div></a>
-  <a class="stat" href="?role=category_admin"><div class="label">Category Admins</div><div class="value"><?= $stats['category_admins'] ?></div></a>
-</div>
+  <section class="users-stats">
+    <a class="users-stat" href="?role=member">
+      <span class="users-stat-label">Registered Members</span>
+      <strong><?= (int)$stats['total_members'] ?></strong>
+      <small>All member accounts, including pending, suspended and rejected</small>
+    </a>
+    <a class="users-stat users-stat-pending" href="?status=pending">
+      <span class="users-stat-label">Pending Accounts</span>
+      <strong><?= (int)$stats['pending_users'] ?></strong>
+      <small>Accounts awaiting administrator review</small>
+    </a>
+    <a class="users-stat users-stat-active" href="?status=active">
+      <span class="users-stat-label">Active Accounts</span>
+      <strong><?= (int)$stats['active_users'] ?></strong>
+      <small>All approved and active accounts</small>
+    </a>
+    <a class="users-stat users-stat-admin" href="?role=category_admin">
+      <span class="users-stat-label">Active Category Admins</span>
+      <strong><?= (int)$stats['category_admins'] ?></strong>
+      <small>Administrators managing community categories</small>
+    </a>
+  </section>
+
 
 <div class="card">
   <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
@@ -182,6 +206,8 @@ require __DIR__ . '/../../includes/header.php';
       </table>
     </div>
   <?php endif; ?>
+</div>
+
 </div>
 
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
