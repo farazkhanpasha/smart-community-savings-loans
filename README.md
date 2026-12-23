@@ -2,95 +2,203 @@
 
 **Final Year Project — 2026**
 
-A web-based platform for community fund management and micro-lending.\
+A PHP and MySQL/MariaDB web application for managing community savings, project funds, expenses, and member micro-loans. The system provides role-based administration, financial record verification, loan workflows, audit trails, and financial monitoring.
 
-## Demo Video
-https://github.com/user-attachments/assets/cd8d61d2-d266-4e12-b49e-7caffd484da9
+## Demo
+
+[Demo video](https://github.com/user-attachments/assets/cd8d61d2-d266-4e12-b49e-7caffd484da9)
 
 ## Features
 
-- User registration with email OTP verification
-- Role-based access (Super Admin, Category Admin, Member)
-- Project-based fund contributions with proof upload
-- Central fund allocation to projects
-- Expense tracking with verified receipts
-- Micro-loan system with guarantor workflow
-- Loan credibility scoring for borrowers and guarantors
-- Community voting (polls)
-- Announcements and media gallery
-- Audit log for critical actions
-- Notification system
-- Administrative notifications for registrations, complaints, loan applications, and pending contributions
-- Dashboards and financial reports
-- Member complaints and admin replies
+### Accounts and administration
+- Member registration with email OTP verification and administrative approval.
+- Three roles: **Super Admin**, **Category Admin**, and **Member**.
+- Project-specific Category Admin assignment, unassignment, and role demotion.
+- Notifications for registrations, complaints, loan applications, and pending contribution reviews.
+- Audit logging for important administrative and financial actions.
 
-## Tech Stack
+### Community funds and projects
+- General/central fund and project-based contributions.
+- Contribution proof uploads and pending, verified, or rejected review outcomes.
+- Central-fund allocations to projects.
+- Project expense submissions with receipt proof and verification.
+- Project settlement and surplus transfer handling.
+- Financial balances use verified records; pending or rejected records are not treated as verified income or expenses.
+
+### Micro-loans
+- Loan applications with one to three guarantors.
+- Guarantor response and administrative review workflow.
+- Loan approval, disbursement, repayment, and completion tracking.
+- Rule-based borrower and guarantor credibility scoring.
+- Loan and repayment history, with duplicate disbursement protection.
+
+### Community features
+- Announcements and notifications.
+- Community polls and voting.
+- Member complaints and administrative replies.
+- Media gallery.
+- Dashboards and financial reports.
+
+### Financial Insights & Monitoring
+- Super Admin financial overview for central fund health, contributions, expenses, loan activity, and pending work.
+- Project-level monitoring of available balances, verified expenses, and pending expenses.
+- Warning indicators for projects where combined pending expenses exceed the available project balance.
+- Uses existing financial records and deterministic rules; **this module is not an AI/ML prediction system**.
+
+## Technology stack
 
 - **Backend:** PHP 8.1+
 - **Database:** MySQL / MariaDB 10.4+
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript
+- **Frontend:** HTML5, CSS3, vanilla JavaScript
 - **Charts:** Chart.js
-- **Server:** Apache (XAMPP)
+- **Email:** PHPMailer
+- **Web server:** Apache
 
+The application uses server-rendered PHP pages and PDO for database access.
 
-## Contribution verification rules
+## Roles
 
-- The assigned Category Admin can verify pending contributions for their assigned projects, but cannot verify their own contribution.
-- The Super Admin can verify general-fund contributions, contributions to projects without an active Category Admin, and the assigned Category Admin's own contribution.
-- The Super Admin may also override-verify any ordinary member's project contribution; override actions are recorded in `audit_log` with `admin_override = 1`.
-- Self-verification is blocked whenever another eligible admin exists (or proof is missing). As a sole active Super Admin with a valid uploaded proof file on disk, self-verification is permitted and recorded in `audit_log` with `self_verified = 1`.
-- Registration, complaint, loan application, and a Category Admin's own project contribution create in-app notifications for Super Admin accounts.
+| Role | Main responsibilities |
+|---|---|
+| Super Admin | Overall administration, user approvals, fund oversight, contribution and expense review, loan decisions, project management, and Financial Insights. |
+| Category Admin | Manage assigned projects and review eligible contributions and expenses within the assigned scope. |
+| Member | Use community features, contribute to funds, submit expenses or loan applications where permitted, respond as a guarantor, and view permitted records. |
 
-## Loan approval override rule
+Access is enforced on the server; hiding a navigation link is not the security boundary.
 
-- Loans normally progress from `guarantor_pending` to `under_review` once guarantors respond.
-- Super Admin may explicitly override and approve a loan while still in `guarantor_pending`; this is recorded in `audit_log` with `guarantor_override = 1` and `previous_status = 'guarantor_pending'`.
-- After approval, disbursement moves the loan to `repaying` and records `disbursed_at`; later repayments keep it in `repaying` until it becomes `completed`. Duplicate disbursement is rejected. Defaulted loans remain part of historical disbursement totals.
+## Important financial and workflow rules
 
-## Role demotion and response headers
+### Contribution verification
+- An assigned Category Admin can verify eligible pending contributions for assigned projects, but cannot verify their own contribution.
+- The Super Admin can verify general-fund contributions, contributions to projects without an active Category Admin, and an assigned Category Admin's own contribution.
+- The Super Admin can override-verify an ordinary member's project contribution. The override is recorded in the audit log with the admin_override flag.
+- Self-verification is blocked when another eligible administrator exists or proof is missing. A sole active Super Admin may self-verify with a valid proof file; the action is recorded with the self_verified flag.
+- Only verified contributions are included in verified contribution totals and available-balance calculations.
 
-- Super Admin can unassign a Category Admin from one project. This clears only that project's `category_admin_id`, leaves the global role and other assignments unchanged, and records an audit event and notification. Project and financial records remain intact.
-- Global demotion changes the account role to Member and clears all of that user's project assignments in one transaction. Projects become unassigned for Super Admin review; project details, balances, contributions, allocations, expenses, and settlement history remain intact. The user is notified.
-- Public project details show verified and pending itemized expenses. Pending expenses are labeled and do not affect verified expense totals or available balances; rejected expenses and proof files are not publicly shown.
-- Loan lifecycle: `pending` / `guarantor_pending` → `approved` → `repaying` → `completed`. Successful disbursement records `disbursed_at` and moves directly from `approved` to `repaying`; duplicate disbursement is rejected.
-- Shared response headers use a CSP that permits existing inline page scripts/styles, Chart.js from jsDelivr, and Google Fonts. The inline allowances reflect the current PHP-rendered pages and should be tightened if those assets are moved to separate files.
+### Expenses and project settlement
+- Pending expenses are shown separately and do not reduce verified available balances until verified.
+- Rejected expenses and their proof files are not exposed in public project details.
+- A project cannot be settled while it has pending contributions.
+- New contributions to a settled project are blocked.
+- Expense verification checks the available project funds before approval.
+
+### Central fund and project balances
+- Project available balance is calculated from verified contributions and allocations, less verified expenses and surplus transferred.
+- Central-fund position accounts for fund inflows, project allocations, loan outflows, verified loan repayments, and transferred project surplus.
+- Financial operations use database transactions and locking where required to protect shared fund calculations.
+
+### Loan lifecycle
+- A submitted application may be in pending or guarantor_pending.
+- guarantor_pending means the application is waiting for guarantor responses.
+- Once the required guarantors respond, the application moves to under_review for the Super Admin's decision.
+- The Super Admin can explicitly override-approve an application while it is still guarantor_pending; the override is recorded in the audit log.
+- After approval, successful disbursement moves the loan to repaying and records disbursed_at.
+- Verified repayments are recorded; the loan remains in repaying until it is completed.
+- Duplicate disbursement is rejected. Completed and defaulted loans remain included in historical total-disbursed reporting.
+
+## Security controls
+
+Implemented controls include:
+- Password hashing using PHP's password-hashing functions.
+- Hashed OTP and password-reset tokens.
+- CSRF protection for state-changing requests, with narrowly scoped pre-login exceptions where required.
+- Role and permission checks on protected server-side pages and actions.
+- Login and authentication rate limiting.
+- Security response headers and Content Security Policy.
+- Protected upload access and validation against unsafe file paths.
+- Database transactions and row-level locking for sensitive financial operations.
+- Audit records for important administrative overrides and actions.
+
+These controls are implementation measures, not a claim of independent security certification. This academic project has not undergone a professional penetration test or production security review.
+
+## Requirements
+
+- PHP 8.1 or newer with PDO MySQL support.
+- MySQL or MariaDB 10.4 or newer.
+- Apache with PHP support and URL rewriting enabled as required by the project configuration.
+- A configured mail transport for real OTP and password-reset email delivery.
+- Python 3 and the requests package to run the HTTP test suite.
 
 ## Fresh installation
 
-1. Install XAMPP and start **Apache** and **MySQL**.
-2. Open phpMyAdmin and create a database named `smart_community` using `utf8mb4_unicode_ci`.
-3. Import `database/schema.sql` into that empty database. The schema no longer drops tables or existing data.
-4. Copy the project folder to `C:\xampp\htdocs\smart-community\`.
-5. Check `config/db.php` and `config/constants.php` if your database credentials or folder name differ from the defaults.
-   Set `APP_ENV=development` explicitly for a local XAMPP installation. Deployments must set `APP_ENV=production`; a missing or invalid value stops the application with a configuration error.
-6. Create the first Super Admin from PowerShell. Set the three environment variables for this terminal session (use your own values):
+1. Install and start Apache, PHP, and MySQL/MariaDB. XAMPP is one supported local setup.
+2. Create an empty database named smart_community using utf8mb4_unicode_ci.
+3. Import database/schema.sql into that empty database. The fresh-install schema does not drop existing tables or data.
+4. Place the project in your web server's document root. For XAMPP, a typical path is C:\xampp\htdocs\smart-community\. On a Linux Apache setup, use the configured document root (for example, /var/www/html/smart-community).
+5. Review config/db.php and config/constants.php and configure the database credentials and application base URL for your environment.
+6. Set APP_ENV=development explicitly for a local development setup. Deployments must set APP_ENV=production; a missing or invalid value stops the application with a configuration error.
+7. Create the first Super Admin from the project directory using PowerShell:
 
-   ```powershell
+   ~~~powershell
    $env:SC_ADMIN_NAME = "Your Name"
    $env:SC_ADMIN_EMAIL = "admin@example.com"
    $env:SC_ADMIN_PASSWORD = "Use-A-Unique-Password-12+"
    php database/seed.php
-   ```
+   ~~~
 
-   Run the command from the project directory. The script is CLI-only and refuses to overwrite an existing email. Do not commit real credentials.
+   The seed script is CLI-only and refuses to overwrite an existing email. Use your own credentials; do not commit real credentials.
 
-7. Open `http://localhost/smart-community/public/login.php` and sign in with the Super Admin email and password you supplied.
+8. Configure the application's database and email settings, then open http://localhost/smart-community/public/login.php (adjust the URL to match your local web-server configuration).
 
 ## Updating an existing database
 
-1. Back up `smart_community` in phpMyAdmin first.
-2. Select the existing database and import `database/migrate_v1_1.sql`.
-3. The migration adds the missing password-reset and loan-document columns and creates the missing notifications, complaints, and project-media tables. It does not drop existing data.
-4. If the migration reports an error, stop and review the error rather than deleting tables or importing the fresh-install schema over live data.
+1. Back up the existing smart_community database.
+2. Review the migration instructions and version requirements for the migration you intend to apply.
+3. Apply the appropriate SQL migration from the database/ directory to the existing database.
+4. Do not import the fresh-install schema over a database containing existing records. If a migration reports an error, stop and inspect it rather than dropping tables or deleting data.
 
-The migration targets MariaDB 10.4+ (as bundled with many XAMPP versions). Confirm the database version before running it.
+The repository includes versioned migrations. In particular, the documented database/migrate_v1_1.sql migration targets MariaDB 10.4+; review its contents and the current security update notes before applying it. The security notes also describe the required database/migrate_security_v6.sql upgrade. Back up first and do not assume that one migration replaces all others.
 
-## Important development notes
+## Automated tests
 
-1. This is an academic project and has not been security-reviewed for production deployment.
-2. Debug output is off by default. It is enabled only in the development environment when APP_DEBUG=1 is set. Configure real email delivery before using password reset or OTP with real users.
-3. In the development environment only, config or db.php falls back to the local XAMPP user root with an empty password. Outside development, real database credentials must be set, and these local credentials must never be used on a public server.
-4. Back up the database before schema changes. Never use destructive reset scripts on a database containing financial records.
+The repository includes two automated suites:
+
+- Financial repository tests: tests/run_financial.php
+- HTTP end-to-end tests: tests/run_http.py
+
+The latest recorded local run for the current implementation completed with **148/148 tests passing**:
+- Financial suite: **61 passed**
+- HTTP suite: **87 passed**
+
+The suites must use a dedicated local test database named smart_community_test. **Never point either test runner at your development or production database.**
+
+Read tests/README.txt before running the suites. In particular:
+- The financial runner requires the explicit TEST_DB=smart_community_test setting and --yes when it is allowed to truncate test tables.
+- The HTTP runner with --yes drops and recreates only the dedicated test database.
+- Both runners reject remote database hosts and database names other than the dedicated test database.
+- Test runs generate tests/financial_results.json and tests/http_results.json; these are generated output files.
+
+The 148 passing tests cover the existing financial and HTTP test suites. They do not, by themselves, establish that every page has been manually checked in every browser or that the new Financial Insights page has dedicated automated role-access coverage. Complete the manual checks in the testing checklist before treating those checks as verified.
+
+## Project documentation
+
+- FINANCIAL_LOGIC_FIXES.md — financial calculation and workflow fixes.
+- SECURITY_V6_NOTES.md — security changes and upgrade notes.
+- SECURITY_V7_NOTES.md — later security hardening notes.
+- TESTING_CHECKLIST.md — manual testing and verification checklist.
+- tests/README.txt — test database setup and test runner safety details.
+
+Some notes are historical development records. Check their dates and stated commit references before treating an older result as the current state.
+
+## Known limitations and future work
+
+The current implementation does not include:
+- Integrated JazzCash or Easypaisa payment processing.
+- Automated SMS delivery.
+- Full Urdu/English bilingual support.
+- AI/ML-based financial forecasting or automated credit decisions.
+- Production-grade identity verification, two-factor authentication, or a complete regulatory KYC process.
+
+The credibility score is rule-based. It should not be described as a trained machine-learning model.
+
+## Important development and deployment notes
+
+1. This is an academic project and has not been independently security-reviewed for production deployment.
+2. Debug output is off by default. It is enabled only in the development environment when APP_DEBUG=1 is set.
+3. Configure real email delivery before using OTP or password reset with real users.
+4. In development only, the database configuration may fall back to the local XAMPP root user with an empty password. Never use these local credentials on a public server.
+5. Back up the database before schema changes. Never use destructive reset scripts on a database containing financial records.
+6. Never commit .env files, SMTP credentials, uploaded proofs, or private contents of storage/ logs.
 
 ## Authors
 
@@ -100,7 +208,3 @@ The migration targets MariaDB 10.4+ (as bundled with many XAMPP versions). Confi
 ## License
 
 Academic FYP — not for commercial use.
-
-## Security update (v7)
-
-See `SECURITY_V7_NOTES.md` for the latest security notes, and `SECURITY_V6_NOTES.md` for the v6 change list and safe upgrade steps. Back up the project and database, then run `database/migrate_security_v6.sql` once before using the updated authentication code. Never commit `.env`, SMTP credentials, uploaded proofs, or `storage/` logs.
