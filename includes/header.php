@@ -146,6 +146,7 @@ $pageTitle = $pageTitle ?? APP_NAME;
           <?= $__navLink(BASE_URL . 'public/expenses/verify.php', 'Verify Expenses', $__ic['check'], $__isActive('/expenses/verify.php')) ?>
           <?= $__navLink(BASE_URL . 'public/expenses/manage.php', 'All Expenses', $__ic['receipt'], $__isActive('/expenses/manage.php')) ?>
           <?= $__navLink(BASE_URL . 'public/allocations/add.php', 'Allocate Funds', $__ic['dollar'], $__isActive('/allocations/add.php')) ?>
+          <?= $__navLink(BASE_URL . 'public/financial_insights.php', 'Financial Insights', $__ic['activity'], $__isActive('/financial_insights.php')) ?>
         <?php endif; ?>
 
         <button type="button" class="sidebar-group-label" aria-expanded="false">Participation<span class="sidebar-group-chevron" aria-hidden="true">⌄</span></button>
